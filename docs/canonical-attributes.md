@@ -193,7 +193,7 @@ status column for mapped / not-provided / dropped-deliberate:
 - [Codex](harnesses/codex.md)
 - [Cursor](harnesses/cursor.md)
 - [GenAI-semconv scopes](harnesses/genai-scopes.md) (openai-v2, util-genai,
-  Strands, GitHub Copilot)
+  Strands, GitHub Copilot, Antigravity)
 - [OpenCode](harnesses/opencode.md)
 - [OpenHands](harnesses/openhands.md)
 - [Pi](harnesses/pi.md)

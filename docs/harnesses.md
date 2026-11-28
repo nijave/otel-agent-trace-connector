@@ -38,6 +38,7 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | **Hermes** | traces + metrics + logs (gateway health only) | no (plugin only) | no | yes, health gauges only | no |
 | **OpenCode** | traces + logs (native, new) | yes (native spans, no cost) | no (plugins add it) | via plugins | yes (traces edge) |
 | **OpenHands** | traces (native) | yes (LLM spans; streamed completions carry none) | no (pass it yourself) | no | yes (traces edge) |
+| **Antigravity CLI (`agy`)** | traces (via `Stop` hook reading `transcript.jsonl`) | yes (input, output, cache_read; no cache_write/reasoning/cost) | yes, via hook VCS resource attrs (raw only) | no | yes (traces edge, `antigravity.otel`) |
 
 Codex, Cursor, Claude Code, OpenCode, Pi, OpenHands, and the GenAI-semconv
 scopes are the connector's supported edges; the root [README](../README.md)
@@ -427,10 +428,18 @@ its own process environment into the agent-server, so OTLP variables set
 where Canvas starts reach the SDK; an app launched from a desktop launcher
 sees the desktop session's environment, not a shell's.
 
+Antigravity CLI (`agy` 1.5.19) has no native OTLP exporter; the reference
+zero-dependency `Stop` hook (`examples/antigravity-hook/agy_otel_hook.py`)
+reads per-step model, token usage, and tool calls from `transcript.jsonl` and
+emits bare-named GenAI-semconv spans under scope `antigravity.otel`, which the
+GenAI edge claims and normalizes. See
+[docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#antigravityotel).
+
 The connector does not sort Cline, Kilo, or Hermes today, and
 the approved GenAI semconv design (which claims by instrumentation scope:
 `opentelemetry.instrumentation.openai_v2`, `opentelemetry.util.genai`,
-`strands.telemetry`) does not cover them either.
+`strands.telemetry`, `github.copilot`, `antigravity.otel`) does not cover them
+either.
 
 - **Cline** emits metrics/logs, not traces, so it does not fit a traces-edge
   normalizer.

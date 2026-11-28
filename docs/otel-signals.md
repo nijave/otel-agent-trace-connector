@@ -44,6 +44,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **Hermes** | native, gateway-health scope only | native, same scope limit | native, same scope limit (16 gauges) | not supported |
 | **Strands Agents SDK** | native | none | native | traces (GenAI edge) |
 | **openai-v2 / util-genai** | native | opt-in content-capture log-event mode | native (GenAI-semconv histograms) | traces (GenAI edge) |
+| **Antigravity CLI (`agy`)** | via `Stop` hook only (no built-in exporter) | none | none | traces (GenAI edge, `antigravity.otel`) |
 
 There is no metrics connector edge: metrics pass through any pipeline
 unnormalized. The distribution does ship a metrics path as a reference
@@ -174,7 +175,22 @@ native and already catalogued in
   `hermes.cron_execution`, gauges, and their logs) — none carry agent,
   session, tool, or token data. See [docs/harnesses.md](harnesses.md#hermes).
 
+## Antigravity CLI (`agy`)
+
+Antigravity CLI (`agy` 1.5.19) has **no built-in OTel exporter** for traces,
+logs, or metrics. The repository ships a zero-dependency Python 3 `Stop`-hook
+exporter ([`examples/antigravity-hook/agy_otel_hook.py`](../examples/antigravity-hook/agy_otel_hook.py))
+that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
+`GENERIC`) and posts GenAI-semconv traces over OTLP/HTTP JSON under scope
+`antigravity.otel`, which the GenAI traces edge claims and normalizes. See
+[docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#antigravityotel).
+
 ## Sources
+
+- Antigravity CLI (`agy`) 1.5.19: no built-in OTLP exporter; traces exported via
+  the reference `Stop` hook in `examples/antigravity-hook/agy_otel_hook.py`
+  reading `transcript.jsonl` (checked 2026-11-28; see
+  [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#antigravityotel))
 
 - Claude Code monitoring: https://code.claude.com/docs/en/monitoring-usage
 - Claude Code Agent SDK observability: https://code.claude.com/docs/en/agent-sdk/observability

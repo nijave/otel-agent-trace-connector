@@ -51,6 +51,12 @@ OCB-built distribution for coding-agent traces:
   conversation id. Streamed completions carry no token usage upstream.
   Enable export with `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` plus
   `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf`.
+- **Antigravity CLI (`agy`):** normalizes GenAI-semconv traces emitted by the
+  reference `Stop` hook
+  ([`examples/antigravity-hook/`](examples/antigravity-hook/), scope
+  `antigravity.otel`) through the shared GenAI-semconv edge. `agy` has no
+  native OTLP exporter; the hook reads per-step model, token usage, and tool
+  calls from `transcript.jsonl` without exporting prompt or tool content.
 
 The canonical tree is:
 
@@ -93,6 +99,7 @@ automatic. No per-source connector setting exists.
 | Strands Agents SDK | traces | instrumentation scope starting with `strands.telemetry` | standard OpenTelemetry SDK env vars |
 | Pi | traces | instrumentation scope starting with `@amaster.ai/pi-telemetry`, or resource `telemetry.sdk.name` with the same prefix | install the `@amaster.ai/pi-telemetry` extension and enable its exporter (below) |
 | OpenHands | traces | instrumentation scope `lmnr.tracer` whose spans carry OpenHands marker span names or the `lmnr.association.properties.metadata.is_delegate=true` flag | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` plus `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf` |
+| Antigravity CLI (`agy`) | traces | instrumentation scope starting with `antigravity.otel` (GenAI-semconv edge) | `Stop` hook in `~/.gemini/config/hooks.json` running `examples/antigravity-hook/agy_otel_hook.py` |
 
 Minimal harness-side settings, as exercised by the e2e stacks:
 
