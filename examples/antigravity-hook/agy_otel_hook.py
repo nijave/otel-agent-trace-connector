@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime
 import fcntl
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -32,7 +33,7 @@ from typing import Any
 
 SCOPE_NAME = "antigravity.otel"
 SCOPE_VERSION = "0.1.0"
-DEFAULT_ENDPOINT = "https://agents-otel.k8s.somemissing.info:4318/v1/traces"
+DEFAULT_ENDPOINT = "http://localhost:4318/v1/traces"
 DEFAULT_TIMEOUT_SECS = 5.0
 PROBE_TIMEOUT_SECS = 0.5
 ERROR_TERMINATION_REASONS = frozenset(
@@ -180,17 +181,13 @@ def build_otlp_payload(
         return None
 
     termination_reason = str(hook_input.get("terminationReason") or "")
-    turns = [
-        turn
-        for turn in _split_turns(entries)
-        if any(e.get("type") == "PLANNER_RESPONSE" for e in turn)
-    ]
-    if not turns:
-        return None
+    all_turns = _split_turns(entries)
 
     spans: list[dict[str, Any]] = []
-    for turn_idx, turn in enumerate(turns):
-        is_last_turn = turn_idx == len(turns) - 1
+    for turn_idx, turn in enumerate(all_turns):
+        if not any(e.get("type") == "PLANNER_RESPONSE" for e in turn):
+            continue
+        is_last_turn = turn_idx == len(all_turns) - 1
         start_step = _coerce_int(turn[0].get("step_index"))
         if start_step is None:
             start_step = turn_idx
@@ -201,7 +198,7 @@ def build_otlp_payload(
         turn_end_ns = (
             now_ns
             if is_last_turn
-            else _parse_iso_ns(turns[turn_idx + 1][0].get("created_at"), now_ns)
+            else _parse_iso_ns(all_turns[turn_idx + 1][0].get("created_at"), now_ns)
         )
         if turn_end_ns < turn_start_ns:
             turn_end_ns = turn_start_ns
@@ -326,6 +323,9 @@ def build_otlp_payload(
                     }
                 )
 
+    if not spans:
+        return None
+
     res_attrs: list[dict[str, Any]] = [_str_attr("service.name", "antigravity")]
     if service_version:
         res_attrs.append(_str_attr("service.version", service_version))
@@ -391,7 +391,7 @@ def _post_otlp(endpoint: str, payload: dict[str, Any], timeout_secs: float) -> b
     try:
         with urllib.request.urlopen(req, timeout=timeout_secs) as resp:
             return 200 <= resp.status < 300
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return False
 
 

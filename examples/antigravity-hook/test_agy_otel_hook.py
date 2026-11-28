@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import subprocess
@@ -483,7 +484,7 @@ class TestAgyOtelHook(unittest.TestCase):
 
     def test_endpoint_and_timeout_resolution(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(agy_otel_hook._resolve_endpoint(), agy_otel_hook.DEFAULT_ENDPOINT)
+            self.assertEqual(agy_otel_hook._resolve_endpoint(), "http://localhost:4318/v1/traces")
             self.assertEqual(agy_otel_hook._resolve_timeout(), agy_otel_hook.DEFAULT_TIMEOUT_SECS)
         with mock.patch.dict(os.environ, {"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example:4318/", "AGY_OTEL_TIMEOUT_SECS": "2.5"}, clear=True):
             self.assertEqual(agy_otel_hook._resolve_endpoint(), "https://otel.example:4318/v1/traces")
@@ -508,6 +509,59 @@ class TestAgyOtelHook(unittest.TestCase):
         ):
             self.assertEqual(agy_otel_hook._resolve_endpoint(), "https://agy.example/v1/traces")
             self.assertEqual(agy_otel_hook._resolve_timeout(), agy_otel_hook.DEFAULT_TIMEOUT_SECS)
+
+    def test_trailing_empty_turn_does_not_corrupt_previous_turn_end_or_status(self) -> None:
+        t1_start = 1795897471_000_000_000  # 2026-11-28T20:24:31Z
+        t2_start = 1795897500_000_000_000  # 2026-11-28T20:25:00Z
+        t_now = 1795897560_000_000_000     # 2026-11-28T20:26:00Z
+        entries = [
+            {"step_index": 0, "type": "USER_INPUT", "status": "DONE", "created_at": "2026-11-28T20:24:31Z"},
+            {
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "created_at": "2026-11-28T20:24:31Z",
+                "model": "gemini-4-neon-high",
+                "input_tokens": 50,
+                "output_tokens": 10,
+            },
+            # Turn 2 never got a PLANNER_RESPONSE and ended in ERROR.
+            {"step_index": 2, "type": "USER_INPUT", "status": "DONE", "created_at": "2026-11-28T20:25:00Z"},
+        ]
+        payload = agy_otel_hook.build_otlp_payload(
+            {"conversationId": "conv-trail", "terminationReason": "ERROR"},
+            entries,
+            now_ns=t_now,
+        )
+        self.assertIsNotNone(payload)
+        spans = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        self.assertEqual(len(spans), 2)
+        root, chat = spans[0], spans[1]
+        self.assertEqual(root["status"], {}, "earlier healthy turn must not inherit trailing empty turn ERROR")
+        self.assertEqual((int(root["startTimeUnixNano"]), int(root["endTimeUnixNano"])), (t1_start, t2_start))
+        self.assertEqual(int(chat["endTimeUnixNano"]), t2_start)
+
+    def test_post_otlp_catches_http_exception(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            transcript = tmp_path / "transcript.jsonl"
+            state_dir = tmp_path / "state"
+            _write_jsonl(
+                transcript,
+                [
+                    {"step_index": 0, "type": "USER_INPUT", "status": "DONE", "created_at": "2026-11-28T20:24:31Z"},
+                    {"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-11-28T20:24:32Z", "model": "gemini-4-neon-high", "input_tokens": 50, "output_tokens": 10},
+                ],
+            )
+            hook_in = {"conversationId": "conv-http-exc", "transcriptPath": str(transcript), "cwd": tmp}
+            with mock.patch("urllib.request.urlopen", side_effect=http.client.BadStatusLine("bad")):
+                ok = agy_otel_hook.process_stop_event(
+                    hook_in,
+                    endpoint="http://127.0.0.1:4318/v1/traces",
+                    state_dir=state_dir,
+                )
+            self.assertFalse(ok)
+            self.assertFalse((state_dir / "conv-http-exc.json").exists())
 
 
 if __name__ == "__main__":

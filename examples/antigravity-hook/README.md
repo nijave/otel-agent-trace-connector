@@ -19,7 +19,7 @@ Add the hook to `~/.gemini/config/hooks.json`:
     "Stop": [
       {
         "type": "command",
-        "command": "AGY_OTEL_ENDPOINT=https://agents-otel.k8s.somemissing.info:4318/v1/traces python3 ~/.local/opt/agy-otel/agy_otel_hook.py",
+        "command": "AGY_OTEL_ENDPOINT=http://localhost:4318/v1/traces python3 ~/.local/opt/agy-otel/agy_otel_hook.py",
         "timeout": 15
       }
     ]
@@ -31,7 +31,7 @@ Add the hook to `~/.gemini/config/hooks.json`:
 
 - `AGY_OTEL_ENDPOINT`: OTLP/HTTP `/v1/traces` URL (fallback:
   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT + "/v1/traces"`,
-  default `https://agents-otel.k8s.somemissing.info:4318/v1/traces`).
+  default `http://localhost:4318/v1/traces`).
 - `AGY_OTEL_STATE_DIR`: cursor directory (default `~/.local/state/agy-otel/cursors`).
 - `AGY_OTEL_TIMEOUT_SECS`: HTTP timeout in seconds (default `5.0`).
 - `AGY_OTEL_CLIENT_VERSION`: overrides `agy --version` for `service.version`.
