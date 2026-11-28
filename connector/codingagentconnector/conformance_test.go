@@ -381,6 +381,18 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 				{RawKey: "github.copilot.cost", CanonicalKey: "coding_agent.usage.cost", Kind: canonical.Presence},
 			},
 		}},
+		{wired: "genai", edge: canonical.Edge{
+			Name: "antigravity",
+			LoadRaw: func() (canonical.RawInput, error) {
+				return conformanceLoadOTLPLineTraces("internal/genai/testdata/antigravity-raw.otlp.json")
+			},
+			Normalize: conformanceConsumeTraces(genai.New),
+			Signals: []canonical.Signal{
+				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.cache_read.input_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
+			},
+		}},
 		{wired: "opencode", edge: canonical.Edge{
 			Name: "opencode",
 			LoadRaw: func() (canonical.RawInput, error) {

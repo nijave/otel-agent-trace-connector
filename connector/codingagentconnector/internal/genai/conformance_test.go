@@ -67,6 +67,19 @@ func TestGenAIConformance(t *testing.T) {
 			},
 		})
 	})
+
+	t.Run("antigravity", func(t *testing.T) {
+		canonical.Conformance(t, canonical.Edge{
+			Name:      "antigravity",
+			LoadRaw:   loadRawFixture("antigravity-raw.otlp.json"),
+			Normalize: normalizeViaNormalizer,
+			Signals: []canonical.Signal{
+				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.cache_read.input_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
+			},
+		})
+	})
 }
 
 // loadRawFixture parses the OTLP JSON capture of a live e2e run into one raw
