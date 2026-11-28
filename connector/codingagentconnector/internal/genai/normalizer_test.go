@@ -56,6 +56,7 @@ func TestGenAINormalizerClaimsKnownScopes(t *testing.T) {
 		"opentelemetry.util.genai.handler",
 		"strands.telemetry.tracer",
 		"github.copilot",
+		"antigravity.otel",
 	} {
 		input := ptrace.NewTraces()
 		span := newGroup(input, scope, "chat glm-4.7")
@@ -1100,4 +1101,87 @@ func TestGenAINormalizerMapsCopilotCostOnChat(t *testing.T) {
 	require.False(t, ok, "cost is a chat-span key; the root's vendor copy drops")
 	_, ok = bareSpan.Attributes().Get("coding_agent.usage.cost")
 	require.False(t, ok, "no wire cost, no key")
+}
+
+func TestGenAINormalizerClaimsAntigravityScope(t *testing.T) {
+	input := ptrace.NewTraces()
+	rs := input.ResourceSpans().AppendEmpty()
+	rs.Resource().Attributes().PutStr("service.name", "antigravity")
+	rs.Resource().Attributes().PutStr("service.version", "1.5.19")
+	rs.Resource().Attributes().PutStr("host.name", "workstation")
+	rs.Resource().Attributes().PutStr("vcs.repository.name", "otel-agent-trace-connector")
+	ss := rs.ScopeSpans().AppendEmpty()
+	ss.Scope().SetName("antigravity.otel")
+	ss.Scope().SetVersion("0.1.0")
+
+	root := ss.Spans().AppendEmpty()
+	root.SetName("invoke_agent")
+	root.SetKind(ptrace.SpanKindInternal)
+	root.Attributes().PutStr("gen_ai.operation.name", "invoke_agent")
+	root.Attributes().PutStr("gen_ai.agent.name", "antigravity")
+	root.Attributes().PutStr("gen_ai.provider.name", "google")
+	root.Attributes().PutStr("gen_ai.conversation.id", "conv-agy-1")
+	root.Attributes().PutStr("gen_ai.input.messages", "secret prompt")
+
+	chat := ss.Spans().AppendEmpty()
+	chat.SetName("chat")
+	chat.SetKind(ptrace.SpanKindClient)
+	chat.Attributes().PutStr("gen_ai.operation.name", "chat")
+	chat.Attributes().PutStr("gen_ai.provider.name", "google")
+	chat.Attributes().PutStr("gen_ai.conversation.id", "conv-agy-1")
+	chat.Attributes().PutStr("gen_ai.request.model", "gemini-4-neon-high")
+	chat.Attributes().PutStr("gen_ai.response.model", "gemini-4-neon-high")
+	chat.Attributes().PutInt("gen_ai.usage.input_tokens", 12026)
+	chat.Attributes().PutInt("gen_ai.usage.output_tokens", 693)
+	chat.Attributes().PutInt("gen_ai.usage.cache_read.input_tokens", 13559)
+
+	tool := ss.Spans().AppendEmpty()
+	tool.SetName("execute_tool")
+	tool.SetKind(ptrace.SpanKindInternal)
+	tool.Status().SetCode(ptrace.StatusCodeError)
+	tool.Attributes().PutStr("gen_ai.operation.name", "execute_tool")
+	tool.Attributes().PutStr("gen_ai.provider.name", "google")
+	tool.Attributes().PutStr("gen_ai.conversation.id", "conv-agy-1")
+	tool.Attributes().PutStr("gen_ai.tool.name", "read_file")
+	tool.Attributes().PutStr("gen_ai.tool.type", "function")
+	tool.Attributes().PutStr("gen_ai.tool.call.arguments", "{\"Path\":\"/secret\"}")
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	require.Len(t, sink.all(), 1)
+
+	outRS := sink.all()[0].ResourceSpans().At(0)
+	// Raw VCS resource attrs stay on raw traces only; canonical strips them.
+	_, hasRepo := outRS.Resource().Attributes().Get("vcs.repository.name")
+	require.False(t, hasRepo, "non-canonical VCS resource attribute must be stripped")
+	require.Equal(t, "workstation", fixtureAttrString(t, outRS.Resource().Attributes(), "host.name"))
+
+	spans := outRS.ScopeSpans().At(0).Spans()
+	require.Equal(t, 3, spans.Len())
+	require.Equal(t, "invoke_agent antigravity", spans.At(0).Name())
+	require.Equal(t, "chat gemini-4-neon-high", spans.At(1).Name())
+	require.Equal(t, "execute_tool read_file", spans.At(2).Name())
+
+	rootAttrs := spans.At(0).Attributes()
+	require.Equal(t, "native", fixtureAttrString(t, rootAttrs, "coding_agent.source"))
+	require.Equal(t, "antigravity.otel", fixtureAttrString(t, rootAttrs, "coding_agent.source.scope"))
+	require.Equal(t, "antigravity", fixtureAttrString(t, rootAttrs, "coding_agent.client.name"))
+	require.Equal(t, "1.5.19", fixtureAttrString(t, rootAttrs, "coding_agent.client.version"))
+	_, hasSecret := rootAttrs.Get("gen_ai.input.messages")
+	require.False(t, hasSecret, "content attribute must be stripped")
+
+	chatOut := spans.At(1)
+	require.Equal(t, int64(12026), attrInt(t, chatOut, "gen_ai.usage.input_tokens"))
+	require.Equal(t, int64(693), attrInt(t, chatOut, "gen_ai.usage.output_tokens"))
+	require.Equal(t, int64(13559), attrInt(t, chatOut, "gen_ai.usage.cache_read.input_tokens"))
+
+	toolOut := spans.At(2)
+	require.Equal(t, ptrace.StatusCodeError, toolOut.Status().Code())
+	_, hasArgs := toolOut.Attributes().Get("gen_ai.tool.call.arguments")
+	require.False(t, hasArgs, "tool arguments must be stripped")
+
+	// Input is never mutated (raw pipeline receives bare span names + VCS attrs).
+	require.Equal(t, "chat", input.ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(1).Name())
+	_, stillHasRepo := input.ResourceSpans().At(0).Resource().Attributes().Get("vcs.repository.name")
+	require.True(t, stillHasRepo)
 }
