@@ -2,7 +2,7 @@
 
 The GenAI edge claims groups whose scopes match the prefixes
 `opentelemetry.instrumentation.openai_v2`, `opentelemetry.util.genai`,
-`strands.telemetry`, and `github.copilot`. Most keys from these emitters
+`strands.telemetry`, `github.copilot`, and `antigravity.otel`. Most keys from these emitters
 arrive already canonical; the edge remaps the few divergent spellings
 (`gen_ai.system`, legacy prompt/completion token counts, Strands' underscore
 cache counters and millisecond TTFT key, the pre-rename `cache_creation`
@@ -12,24 +12,26 @@ and the policy behind it.
 
 ## Signal support
 
-| Signal  | openai-v2 / util-genai | strands.telemetry | github.copilot |
-| ------- | ----------------------- | ------------------ | --------------- |
-| Traces  | native | native | native |
-| Logs    | opt-in `gen_ai.client.inference.operation.details` log events | none | CLI: none; VS Code Chat: unbadged "events" |
-| Metrics | native (GenAI-semconv histograms) | native (in-tree `MetricsClient`) | native (both surfaces) |
+| Signal  | openai-v2 / util-genai | strands.telemetry | github.copilot | antigravity.otel |
+| ------- | ----------------------- | ------------------ | --------------- | ----------------- |
+| Traces  | native | native | native | via `Stop` hook (`examples/antigravity-hook`) |
+| Logs    | opt-in `gen_ai.client.inference.operation.details` log events | none | CLI: none; VS Code Chat: unbadged "events" | none |
+| Metrics | native (GenAI-semconv histograms) | native (in-tree `MetricsClient`) | native (both surfaces) | none |
 
-Connector support for all three emitter families: traces edge (see
+Connector support for all four emitter families: traces edge (see
 [docs/otel-signals.md](../otel-signals.md)). Last verified: Traces, Logs and
 Metrics 2026-10-19 (Copilot CLI 1.0.100, strands-agents 1.61.1,
 opentelemetry-instrumentation-openai-v2 2.4b0 with opentelemetry-util-genai
-1.1b0; see Sources).
+1.1b0; `agy` 1.5.19 verified 2026-11-28; see Sources).
 
 ## Traces
 
 ### Native support
 
-All four emitters put native OTel traces on the wire without a plugin or
-extension. `opentelemetry-instrumentation-openai_v2` and
+Four of the five scopes come from native OTel tracers; `antigravity.otel` is
+emitted by the reference `Stop`-hook script
+(`examples/antigravity-hook/agy_otel_hook.py`), because `agy` has no built-in
+OTLP exporter. `opentelemetry-instrumentation-openai_v2` and
 `opentelemetry-util-genai` emit standard GenAI-semconv spans from any Python
 app instrumenting the OpenAI SDK. `strands.telemetry.tracer` emits spans from
 the Strands Agents SDK's own tracer. `github.copilot` covers both Copilot CLI
@@ -46,7 +48,7 @@ recoverable only via a raw preservation pipeline branch), or **not provided**
 (the source never emits a raw key that would map there). Kept and mapped rows
 carry a parenthetical naming any wire condition under which the key is
 absent. Kept keys appear only on the spans the producer stamps — this edge
-never synthesizes values. Scopes that do not match the four prefixes drop
+never synthesizes values. Scopes that do not match the five prefixes drop
 from a claimed group — spans on unmatched scopes riding along in the same
 resource group never reach canonical output; the raw pipelines preserve the
 originals.
@@ -223,19 +225,53 @@ vocabulary, so they drop.
 | `enduser.pseudo.id` | invoke_agent | `coding_agent.user.id` | mapped (only when `capture_identity` is on; absent on other span types) |
 | span events (e.g. `github.copilot.user.message`, `session.usage_info`, `session.shutdown`, `hook.start`, `sandbox.enforcement_state`, `exception`) | invoke_agent, chat, execute_tool | event names survive, attributes stripped to the vocabulary | kept as bare events (`session.usage_info` carries `github.copilot.current_tokens` / `token_limit` / `messages_length`, which drop) |
 
+#### antigravity.otel
+
+Scope `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py`,
+wired on `agy`'s synchronous `Stop` hook in `~/.gemini/config/hooks.json`).
+Headline caveats:
+
+- **Hook-based, not native OTel:** Antigravity CLI (`agy` 1.5.19) has no
+  built-in OTLP exporter. The hook reads unread entries from `transcript.jsonl`
+  (`transcriptPath`) on `Stop`; a hard kill (`SIGKILL`) skips `Stop` until a
+  later `Stop` fires for that conversation.
+- **At-least-once delivery & split continuations:** If an HTTP POST lands at
+  the collector before a lost response or cursor-write failure, the next `Stop`
+  re-POSTs with deterministic IDs (ClickHouse does not dedupe token sums). If
+  another `Stop` hook returns `"continue"`, the continuation exports as a
+  separate `invoke_agent` trace (token sums stay accurate; root counts
+  increment).
+- **1-second timestamp resolution & missing upstream fields:** `transcript.jsonl`
+  records `created_at` at 1-second granularity and carries no cost, TTFT,
+  cache-write tokens, reasoning-token split, or tool call IDs.
+
+| Raw key | Span type | Canonical key | Status |
+|---|---|---|---|
+| `gen_ai.operation.name` | all | `gen_ai.operation.name` | kept |
+| `gen_ai.provider.name` | all | `gen_ai.provider.name` | kept (stamped `google` by the hook) |
+| `gen_ai.conversation.id` | all | `gen_ai.conversation.id` | kept |
+| `gen_ai.agent.name` | invoke_agent | `gen_ai.agent.name` | kept (`antigravity`; renames root to `invoke_agent antigravity`) |
+| `gen_ai.request.model` / `gen_ai.response.model` | chat | same | kept (absent when the transcript `PLANNER_RESPONSE` step omits `model`) |
+| `gen_ai.response.finish_reasons` | chat | same | kept (only when `PLANNER_RESPONSE.status == "DONE"`: `["tool_calls"]` or `["stop"]`; absent on `ERROR` steps) |
+| `gen_ai.usage.input_tokens` | chat | same | kept (non-cached input tokens; absent when the step omits a valid integer `input_tokens`) |
+| `gen_ai.usage.output_tokens` | chat | same | kept (absent when the step omits a valid integer `output_tokens`) |
+| `gen_ai.usage.cache_read.input_tokens` | chat | same | kept (absent when the step omits a valid integer `cache_read_tokens`) |
+| `gen_ai.tool.name` / `gen_ai.tool.type` | execute_tool | same | kept (paired in order from `PLANNER_RESPONSE.tool_calls` to following `GENERIC` steps; truncated tool batches cap at `min(len(tool_calls), len(generic_steps))`) |
+| `process.working_directory`, `vcs.*` (resource) | resource | — | dropped from canonical output by `FilterResource` (preserved in raw pipeline) |
+
 #### Canonical usage keys with no GenAI-edge source
 
-Across all four emitters there is no raw source for:
+Across all five scopes there is no raw source for:
 
 | Canonical key | Emitter | Status |
 |---|---|---|
-| `gen_ai.usage.total_tokens` | openai_v2, util-genai, copilot | not provided (Strands provides it) |
-| `gen_ai.usage.cache_write.input_tokens` | openai_v2 | not provided (util-genai and Copilot can emit the pre-rename `cache_creation` spelling, which maps; Strands provides the underscore variant; the pinned Copilot capture carries none) |
-| `gen_ai.usage.reasoning.output_tokens` | openai_v2, strands | not provided (Copilot provides it — directly, or via the legacy `reasoning_tokens` spelling this edge maps; util-genai can when the instrumentation sets it) |
-| `gen_ai.response.time_to_first_chunk` | openai_v2 | not provided (openai-v2 2.4b0 records no TTFT); util-genai provides it through its shared stream wrappers; Strands provides it via the mapped legacy server key; Copilot CLI provides it directly (seconds, double) and VS Code Copilot Chat via the mapped `copilot_chat.time_to_first_token` key |
-| `coding_agent.usage.cost` | openai_v2, util-genai, strands | not provided (Copilot provides it) |
-| `coding_agent.request.attempt` | all four | not provided (no emitter carries a per-request attempt or retry count) |
-| `coding_agent.agent.parent_id` | all four | not provided (Copilot's `gen_ai.agent.id` names the agent; no emitter names a parent) |
+| `gen_ai.usage.total_tokens` | openai_v2, util-genai, copilot, antigravity.otel | not provided (Strands provides it) |
+| `gen_ai.usage.cache_write.input_tokens` | openai_v2, antigravity.otel | not provided (util-genai and Copilot can emit the pre-rename `cache_creation` spelling, which maps; Strands provides the underscore variant; the pinned Copilot capture carries none) |
+| `gen_ai.usage.reasoning.output_tokens` | openai_v2, strands, antigravity.otel | not provided (Copilot provides it — directly, or via the legacy `reasoning_tokens` spelling this edge maps; util-genai can when the instrumentation sets it) |
+| `gen_ai.response.time_to_first_chunk` | openai_v2, antigravity.otel | not provided (openai-v2 2.4b0 records no TTFT; `agy` transcripts carry no TTFT); util-genai provides it through its shared stream wrappers; Strands provides it via the mapped legacy server key; Copilot CLI provides it directly (seconds, double) and VS Code Copilot Chat via the mapped `copilot_chat.time_to_first_token` key |
+| `coding_agent.usage.cost` | openai_v2, util-genai, strands, antigravity.otel | not provided (Copilot provides it) |
+| `coding_agent.request.attempt` | all five | not provided (no emitter carries a per-request attempt or retry count) |
+| `coding_agent.agent.parent_id` | all five | not provided (Copilot's `gen_ai.agent.id` names the agent; no emitter names a parent) |
 
 #### Connector-written attributes
 
@@ -377,3 +413,7 @@ metrics for any emitter.
   (https://github.com/nijave/otel-agent-trace-connector/blob/deac347387e1d290f3bfc7b74be2927c6122d066/e2e/openai-adhoc/requirements.txt)
 - `docs/otel-signals.md` (refreshed 2026-08-29)
 - `docs/metrics.md` (refreshed 2026-08-21)
+- Antigravity CLI (`agy`) 1.5.19 built-in `hooks.md` customization docs, live
+  `transcript.jsonl` wire inspection (verified 2026-11-28), and reference `Stop`
+  hook `examples/antigravity-hook/agy_otel_hook.py` (committed synthetic
+  fixtures `internal/genai/testdata/antigravity-{raw,canonical}.otlp.json`)

@@ -46,6 +46,7 @@ go test ./...
 (cd connector/codingagentconnector && go test ./...)
 # Compile the e2e-tagged validator test and confirm it skips without a run.
 go test -tags=e2e ./e2e/validator/
+python3 -m unittest discover -s examples/antigravity-hook -v
 
 step "race"
 go test -race ./...

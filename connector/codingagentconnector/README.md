@@ -47,6 +47,12 @@ trace vocabulary. It exposes two edges under a single component type,
   output. Per-request `github.copilot.cost` maps to `coding_agent.usage.cost`
   on chat spans. Other vendor attributes drop under the closed canonical
   vocabulary.
+- **Antigravity CLI (traces → traces):** claims instrumentation scope
+  `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py`)
+  through the shared GenAI-semconv edge; spans rename via the standard
+  operation table (`invoke_agent antigravity`, `chat <model>`,
+  `execute_tool <tool>`), and raw VCS resource attributes drop from canonical
+  output.
 - **Claude Code (traces → traces):** preserves Claude Code's native span
   hierarchy and normalizes the interaction, LLM, and tool span names and
   attributes into the same vocabulary.

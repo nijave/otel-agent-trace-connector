@@ -553,6 +553,8 @@ Scope-name matching, evaluated per scope-spans block:
 | `opentelemetry.instrumentation.openai_v2` (prefix) | openai-v2 default mode |
 | `opentelemetry.util.genai` (prefix) | openai-v2 experimental mode and direct util-genai users |
 | `strands.telemetry` (prefix) | Strands Agents SDK built-in tracer |
+| `github.copilot` (prefix) | GitHub Copilot CLI and VS Code Copilot Chat |
+| `antigravity.otel` (prefix) | Antigravity CLI (`agy`) `Stop`-hook exporter |
 
 Within a claimed group, the normalizer retains only spans from matched GenAI
 scopes that carry `gen_ai.operation.name`; unclassified matched-scope spans
@@ -994,6 +996,8 @@ make stale-output detection ineffective.
   - OpenCode native-span normalization (Vercel AI SDK spans).
   - GitHub Copilot native-span normalization (via the GenAI edge, scope
     prefix `github.copilot`).
+  - Antigravity CLI `Stop`-hook trace normalization (via the GenAI edge, scope
+    prefix `antigravity.otel`, using `examples/antigravity-hook/agy_otel_hook.py`).
   - OpenHands SDK native-trace normalization (Laminar instrumentation).
 - Opt-in root synthesis for rootless ad-hoc traces (explicitly deferred; a
   config flag behind which the connector synthesizes `invoke_agent` parents is
@@ -1019,6 +1023,9 @@ make stale-output detection ineffective.
   needed): provider type/base URL/key/model arrive via `COPILOT_PROVIDER_*`
   environment variables. A renamed producer scope (`COPILOT_OTEL_SOURCE_NAME`)
   does not claim.
+- Antigravity CLI (`agy`) has no native OTLP exporter and requires interactive
+  Google authentication, so it uses Python hook unit tests (`examples/antigravity-hook/`)
+  plus committed synthetic fixtures in CI rather than a paid E2E stack.
 - Committed OTLP fixtures from real Codex, Claude, and GenAI runs (sanitized)
   run through `e2e/validator` as fast, unpaid unit tests: every harness with a
   committed canonical fixture (codex, claude, cursor, copilot, openhands,

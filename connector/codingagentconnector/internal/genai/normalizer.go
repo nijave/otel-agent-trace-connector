@@ -44,6 +44,8 @@ var scopePrefixes = []string{
 	"strands.telemetry",
 	// GitHub Copilot CLI / VS Code Chat; prefix form tolerates sub-scopes.
 	"github.copilot",
+	// Antigravity CLI (agy) Stop-hook OTLP exporter.
+	"antigravity.otel",
 }
 
 type genAITraceNormalizer struct {
