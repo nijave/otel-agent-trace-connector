@@ -209,8 +209,14 @@ func TestIsCanonicalAttribute(t *testing.T) {
 			t.Errorf("enumerated canonical resource key rejected: %s", key)
 		}
 	}
-	if IsCanonicalResourceKey("cursor.surface") || IsCanonicalResourceKey("session.id") {
-		t.Error("vendor or raw keys must not pass the canonical resource check")
+	if !IsCanonicalResourceKey("vcs.repository.name") {
+		t.Error("vcs.repository.name must pass the canonical resource check")
+	}
+	for _, key := range []string{"cursor.surface", "session.id",
+		"vcs.ref.head.name", "vcs.repository.url.full", "process.working_directory"} {
+		if IsCanonicalResourceKey(key) {
+			t.Errorf("non-canonical resource key %s must not pass the canonical resource check", key)
+		}
 	}
 }
 
@@ -235,6 +241,40 @@ func TestFilterResourceHostNameUnderIdentity(t *testing.T) {
 	FilterResource(off, false)
 	if _, ok := off.Resource().Attributes().Get("host.name"); ok {
 		t.Fatal("host.name must be stripped when captureIdentity is false")
+	}
+}
+
+// TestFilterResourceVCSRepositoryNameUnderIdentity pins vcs.repository.name's
+// independence from captureIdentity: unlike host.name it is not identity, so
+// it survives the resource filter whether or not identity capture is on. Only
+// host.name follows the captureIdentity switch.
+func TestFilterResourceVCSRepositoryNameUnderIdentity(t *testing.T) {
+	build := func() ptrace.ResourceSpans {
+		traces := ptrace.NewTraces()
+		rs := traces.ResourceSpans().AppendEmpty()
+		rs.Resource().Attributes().PutStr("service.name", "antigravity")
+		rs.Resource().Attributes().PutStr("host.name", "host-01")
+		rs.Resource().Attributes().PutStr("vcs.repository.name", "demo")
+		rs.Resource().Attributes().PutStr("vcs.ref.head.name", "main")
+		rs.Resource().Attributes().PutStr("vcs.repository.url.full", "https://example.invalid/demo")
+		rs.Resource().Attributes().PutStr("process.working_directory", "/workspace/demo")
+		return rs
+	}
+	for _, captureIdentity := range []bool{true, false} {
+		rs := build()
+		FilterResource(rs, captureIdentity)
+		attrs := rs.Resource().Attributes()
+		if _, ok := attrs.Get("vcs.repository.name"); !ok {
+			t.Errorf("captureIdentity=%v: vcs.repository.name must survive FilterResource", captureIdentity)
+		}
+		if _, ok := attrs.Get("host.name"); ok != captureIdentity {
+			t.Errorf("captureIdentity=%v: host.name survival must follow captureIdentity", captureIdentity)
+		}
+		for _, key := range []string{"vcs.ref.head.name", "vcs.repository.url.full", "process.working_directory"} {
+			if _, ok := attrs.Get(key); ok {
+				t.Errorf("captureIdentity=%v: non-allowlisted key %s must be stripped", captureIdentity, key)
+			}
+		}
 	}
 }
 

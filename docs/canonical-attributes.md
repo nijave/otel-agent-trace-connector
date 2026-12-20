@@ -44,7 +44,8 @@ fixtures, not from the happy path alone.
 ## Resource attributes
 
 Resource attributes follow the same fail-closed rule as span attributes. The
-canonical resource vocabulary is the standard OTel identity keys:
+canonical resource vocabulary is the standard OTel identity keys plus the
+repository name:
 
 - `service.name` (required on every emitted resource group; it feeds
   `coding_agent.client.name`)
@@ -54,6 +55,10 @@ canonical resource vocabulary is the standard OTel identity keys:
 - `telemetry.sdk.version`
 - `host.name` (an identity key; `FilterResource` keeps it only when
   `capture_identity` is on and strips it otherwise)
+- `vcs.repository.name` (names the workspace repository; `FilterResource`
+  keeps it regardless of `capture_identity` — only `host.name` is
+  identity-gated. Other `vcs.*` resource keys and `process.working_directory`
+  stay out)
 
 Every other key — vendor resources such as `cursor.surface`, raw keys such as
 `session.id` — stays out of canonical output. Edges that consume raw

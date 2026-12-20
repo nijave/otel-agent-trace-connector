@@ -965,6 +965,29 @@ func TestCapturedCanonicalFixturesHoldNoContent(t *testing.T) {
 	}
 }
 
+// TestAntigravityFixtureReplayMatchesCanonicalFixture replays the antigravity
+// raw capture through the edge and compares the output byte-for-byte (modulo
+// JSON formatting) against the committed canonical fixture. The comparison
+// covers resource attributes, so it fails if the canonical fixture drifts —
+// including if resource vcs.repository.name goes missing or
+// process.working_directory sneaks back in.
+func TestAntigravityFixtureReplayMatchesCanonicalFixture(t *testing.T) {
+	input := loadFixtureLines(t, filepath.Join("testdata", "antigravity-raw.otlp.json"))
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	require.Len(t, sink.all(), 1, "the antigravity fixture is a single resource group")
+	actual, err := (&ptrace.JSONMarshaler{}).MarshalTraces(sink.all()[0])
+	require.NoError(t, err)
+	expected, err := os.ReadFile(filepath.Join("testdata", "antigravity-canonical.otlp.json"))
+	require.NoError(t, err)
+	require.JSONEq(t, string(expected), string(actual))
+	resource := sink.all()[0].ResourceSpans().At(0).Resource().Attributes()
+	require.Equal(t, "demo", fixtureAttrString(t, resource, "vcs.repository.name"),
+		"the canonical fixture must carry resource vcs.repository.name")
+	_, hasCwd := resource.Get("process.working_directory")
+	require.False(t, hasCwd, "process.working_directory must stay raw-only")
+}
+
 // TestGenAINormalizerClaimsCopilotChatFlavor pins the second Copilot surface:
 // VS Code Copilot Chat exports the same github.copilot scope under
 // service.name=copilot-chat, so the resource name becomes the client name. A
@@ -1157,9 +1180,11 @@ func TestGenAINormalizerClaimsAntigravityScope(t *testing.T) {
 	require.Len(t, sink.all(), 1)
 
 	outRS := sink.all()[0].ResourceSpans().At(0)
-	// Raw VCS resource attrs stay on raw traces only; canonical strips them.
-	_, hasRepo := outRS.Resource().Attributes().Get("vcs.repository.name")
-	require.False(t, hasRepo, "non-canonical VCS resource attribute must be stripped")
+	// vcs.repository.name survives the canonical resource filter regardless of
+	// captureIdentity. Other raw VCS resource attrs and process.working_directory
+	// stay raw-only (covered by the fixture replay and canonical filter tests).
+	require.Equal(t, "otel-agent-trace-connector",
+		fixtureAttrString(t, outRS.Resource().Attributes(), "vcs.repository.name"))
 	require.Equal(t, "workstation", fixtureAttrString(t, outRS.Resource().Attributes(), "host.name"))
 
 	spans := outRS.ScopeSpans().At(0).Spans()

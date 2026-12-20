@@ -38,7 +38,7 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | **Hermes** | traces + metrics + logs (gateway health only) | no (plugin only) | no | yes, health gauges only | no |
 | **OpenCode** | traces + logs (native, new) | yes (native spans, no cost) | no (plugins add it) | via plugins | yes (traces edge) |
 | **OpenHands** | traces (native) | yes (LLM spans; streamed completions carry none) | no (pass it yourself) | no | yes (traces edge) |
-| **Antigravity CLI (`agy`)** | traces (via `Stop` hook reading `transcript.jsonl`) | yes (input, output, cache_read; no cache_write/reasoning/cost) | yes, via hook VCS resource attrs (raw only) | no | yes (traces edge, `antigravity.otel`) |
+| **Antigravity CLI (`agy`)** | traces (via `Stop` hook reading `transcript.jsonl`) | yes (input, output, cache_read; no cache_write/reasoning/cost) | repository name canonical (`vcs.repository.name`); cwd/branch/revision/url raw-only via hook resource attrs | no | yes (traces edge, `antigravity.otel`) |
 
 Codex, Cursor, Claude Code, OpenCode, Pi, OpenHands, and the GenAI-semconv
 scopes are the connector's supported edges; the root [README](../README.md)

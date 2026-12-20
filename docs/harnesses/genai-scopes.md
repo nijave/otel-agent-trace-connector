@@ -257,7 +257,8 @@ Headline caveats:
 | `gen_ai.usage.output_tokens` | chat | same | kept (absent when the step omits a valid integer `output_tokens`) |
 | `gen_ai.usage.cache_read.input_tokens` | chat | same | kept (absent when the step omits a valid integer `cache_read_tokens`) |
 | `gen_ai.tool.name` / `gen_ai.tool.type` | execute_tool | same | kept (paired in order from `PLANNER_RESPONSE.tool_calls` to following `GENERIC` steps; truncated tool batches cap at `min(len(tool_calls), len(generic_steps))`) |
-| `process.working_directory`, `vcs.*` (resource) | resource | — | dropped from canonical output by `FilterResource` (preserved in raw pipeline) |
+| `vcs.repository.name` (resource) | resource | `vcs.repository.name` | kept (not controlled by `capture_identity`; kept even when it is off) |
+| `process.working_directory`, other `vcs.*` (resource) | resource | — | dropped from canonical output by `FilterResource` (preserved in raw pipeline) |
 
 #### Canonical usage keys with no GenAI-edge source
 
