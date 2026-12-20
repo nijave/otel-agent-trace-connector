@@ -9,8 +9,9 @@ import (
 )
 
 // canonicalResourceKeys is the complete canonical resource vocabulary:
-// standard OTel identity keys the canonical edge legitimately carries.
-// Everything else on a resource fails closed, mirroring the span vocabulary.
+// standard OTel identity keys the canonical edge legitimately carries, plus
+// the repository name harnesses stamp on the resource. Everything else on a
+// resource fails closed, mirroring the span vocabulary.
 var canonicalResourceKeys = []string{
 	"service.name",
 	"service.version",
@@ -18,6 +19,7 @@ var canonicalResourceKeys = []string{
 	"telemetry.sdk.language",
 	"telemetry.sdk.version",
 	"host.name",
+	"vcs.repository.name",
 }
 
 // requiredResourceKeys lists the resource attributes every emitted canonical
@@ -40,7 +42,8 @@ func IsCanonicalResourceKey(key string) bool {
 
 // FilterResource strips every resource attribute outside the canonical
 // resource vocabulary from rs. When captureIdentity is false the identity
-// resource keys (host.name) are stripped even if present. Edges call it after
+// resource keys (host.name) are stripped even if present; vcs.repository.name
+// is not gated by captureIdentity and survives either way. Edges call it after
 // copying a raw input resource; reads of raw resource keys (such as
 // session.id) must happen before the call.
 func FilterResource(rs ptrace.ResourceSpans, captureIdentity bool) {

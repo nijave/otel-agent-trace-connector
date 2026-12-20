@@ -40,7 +40,9 @@ checked 2026-10-19).
 The connector claims groups containing those spans, renames the three
 top-level span types, remaps their vendor attributes onto the canonical
 vocabulary, strips every attribute outside that vocabulary, and filters
-resource attributes down to the canonical resource identity keys. Spans in a
+resource attributes down to the canonical resource vocabulary (service
+identity keys, `host.name` under `capture_identity`, and
+`vcs.repository.name` regardless of `capture_identity`). Spans in a
 claimed group whose names lack the `claude_code.` prefix (sibling
 instrumentation scopes swept in by the group claim) drop from canonical
 output; the raw pipelines preserve the originals.
@@ -322,10 +324,12 @@ connector-written keys match the traces edge: `gen_ai.operation.name` =
 (`claude_code.api_request` or `claude_code.api_error`),
 `coding_agent.client.name` = `claude_code`, and `coding_agent.client.version`
 = resource `service.version`. Resource attributes go through the shared
-canonical resource filter; every other log attribute (`speed`, `query_source`,
-`prompt.id`, `event.timestamp`, `event.sequence`, `agent.name`,
-`user.account_uuid`, `user.account_id`, the `cache_creation_5m_tokens` /
-`cache_creation_1h_tokens` splits, `status_code`, `vcs.*`,
+canonical resource filter (resource `vcs.repository.name` survives it even
+with `capture_identity` off); every other log attribute (`speed`,
+`query_source`, `prompt.id`, `event.timestamp`, `event.sequence`,
+`agent.name`, `user.account_uuid`, `user.account_id`, the
+`cache_creation_5m_tokens` / `cache_creation_1h_tokens` splits,
+`status_code`, `vcs.*` — including a log-carried `vcs.repository.name` — and
 `process.working_directory`) drops.
 
 Records without trace context (a zero `TraceId` or `SpanId`) and records
