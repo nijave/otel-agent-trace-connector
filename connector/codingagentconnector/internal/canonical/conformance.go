@@ -135,6 +135,9 @@ func checkAllowed(name string, out ptrace.Traces) []string {
 		})
 	}
 	for _, span := range spans(out) {
+		if message := span.Status().Message(); !IsCanonicalStatusMessage(message) {
+			errs = append(errs, fmt.Sprintf("harness %s: forbidden status message %q on canonical span", name, message))
+		}
 		report(span.Attributes())
 		events := span.Events()
 		for i := 0; i < events.Len(); i++ {

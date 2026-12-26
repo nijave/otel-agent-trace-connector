@@ -527,9 +527,8 @@ func copySpanMetadata(wire, span ptrace.Span) {
 	span.SetEndTimestamp(wire.EndTimestamp())
 	span.SetFlags(wire.Flags())
 	span.SetDroppedAttributesCount(wire.DroppedAttributesCount())
-	status := wire.Status()
-	span.Status().SetCode(status.Code())
-	span.Status().SetMessage(status.Message())
+	// Only the code: a wire status message can carry tool output.
+	span.Status().SetCode(wire.Status().Code())
 }
 
 func firstString(attrs pcommon.Map, key string) string {

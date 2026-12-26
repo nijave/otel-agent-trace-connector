@@ -7,8 +7,6 @@
 // input signals.
 package canonical
 
-import "strings"
-
 // canonicalAttributeKeys is the complete canonical vocabulary: enumerated
 // gen_ai.* keys (including the six explicit usage keys — there is no
 // gen_ai.usage. wildcard), server identity, and the connector-owned
@@ -44,9 +42,7 @@ var canonicalAttributeKeys = []string{
 	"server.address",
 	"server.port",
 	"exception.type",
-	"exception.message",
 	"exception.escaped",
-	"exception.stacktrace",
 	"coding_agent.request.service_tier",
 	"coding_agent.request.attempt",
 	"coding_agent.usage.cost",
@@ -62,10 +58,20 @@ var canonicalAttributeKeys = []string{
 	"coding_agent.agent.parent_id",
 }
 
-// canonicalAttributePrefixes are safe attribute families too large to
-// enumerate: exception details are standard OTel companions on error spans.
-var canonicalAttributePrefixes = []string{
-	"exception.",
+// canonicalStatusMessages are the only span status messages canonical output
+// may carry: constants the connector writes itself. A wire status message is
+// free-form error text that can hold tool output.
+var canonicalStatusMessages = map[string]bool{
+	"tool execution failed":                   true,
+	"model request errored":                   true,
+	"burst closed after turn_timeout":         true,
+	"turn finalized after inactivity timeout": true,
+}
+
+// IsCanonicalStatusMessage reports whether a span status message may reach
+// canonical output.
+func IsCanonicalStatusMessage(message string) bool {
+	return message == "" || canonicalStatusMessages[message]
 }
 
 var requiredKeys = []string{
@@ -74,16 +80,10 @@ var requiredKeys = []string{
 	"coding_agent.client.name",
 }
 
-// IsCanonicalAttribute reports whether key belongs to the canonical
-// vocabulary: an exact enumerated key or an allowed prefix family.
+// IsCanonicalAttribute reports whether key is in the canonical vocabulary.
 func IsCanonicalAttribute(key string) bool {
 	for _, k := range canonicalAttributeKeys {
 		if key == k {
-			return true
-		}
-	}
-	for _, prefix := range canonicalAttributePrefixes {
-		if strings.HasPrefix(key, prefix) {
 			return true
 		}
 	}

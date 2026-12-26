@@ -115,7 +115,7 @@ func TestNormalizerClaimsGroupDropsNoiseAndKeepsIdentity(t *testing.T) {
 	require.Equal(t, pcommon.SpanID{}, span.ParentSpanID(), "canonical roots must be re-rooted")
 	require.Equal(t, ptrace.SpanKindInternal, span.Kind())
 	require.Equal(t, ptrace.StatusCodeError, span.Status().Code())
-	require.Equal(t, "boom", span.Status().Message())
+	require.Empty(t, span.Status().Message(), "wire status messages can carry tool output")
 	attrString := func(s ptrace.Span, key string) string {
 		v, ok := s.Attributes().Get(key)
 		require.True(t, ok, "%s must be present", key)

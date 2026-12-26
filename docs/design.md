@@ -32,7 +32,8 @@ exactly this: usage, cost, and performance, uniform across harnesses.
 4. Bound memory and latency under missing, duplicated, delayed, or malformed events.
 5. Keep prompt text, tool arguments, and tool output out of canonical
    output unconditionally; recommended harness defaults keep them off the
-   wire entirely.
+   wire entirely. Wire span status messages and exception messages and
+   stacktraces can hold tool output, so they stay out too.
 6. Package the component independently and compose it into a pinned Collector
    distribution with OCB.
 
@@ -725,6 +726,7 @@ golden fixtures:
 | `chat-turn` (one per iteration) | `invoke_agent pi` | parent cleared |
 | `llm-generation [lane] [n]` (prefix match) | `chat <model>` | named from `requestedModel` when the wire has it, else `model`; usage maps from the serialized `usage` object (0.1.28) or the flat `usage.*` keys (0.1.9), cache names using the dotted semconv form |
 | `<tool name>` with a `toolName` attribute | `execute_tool <tool>` | tool identity lives in attributes (`toolName`, `toolCallId`); the span name is the bare tool name |
+| `source` = `compaction` / `branch_summary` | `chat` | model calls outside the agent loop; no model unless the span states `requestedModel`. `Tool LLM Usage` drops because it can repeat a subagent's traced usage |
 | `llm-stream` (0.1.28) | — | not a canonical span type: the span and its captured output content drop |
 
 ### Decision record
@@ -741,7 +743,8 @@ golden fixtures:
   serialized `usage` JSON object, older releases send flat `usage.*`
   attributes, and each canonical counter falls back to the flat key when the
   object omits it. The per-request total (the object's `cost.total`, else
-  `usage.cost.total`) maps to `coding_agent.usage.cost`; the per-component
+  `usage.cost.total`) maps to `coding_agent.usage.cost` unless `costSource` is
+  `unknown` (an unpriced model, reported as `0`); the per-component
   costs and `cacheWrite1h` have no canonical counterpart and stay in the raw
   pipeline.
 - `gen_ai.provider.name` comes from the wire's `provider` attribute when it

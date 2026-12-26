@@ -189,7 +189,10 @@ func TestIsCanonicalAttribute(t *testing.T) {
 		key  string
 		want bool
 	}{
-		{"exception.anything", true},
+		{"exception.anything", false},
+		{"exception.message", false},
+		{"exception.stacktrace", false},
+		{"exception.escaped", true},
 		{"exception.type", true},
 		{"gen_ai.usage.input_tokens", true},
 		{"gen_ai.usage.reasoning.output_tokens", true},
@@ -303,6 +306,26 @@ func TestVocabularyDocsMirror(t *testing.T) {
 	}
 	if got != strings.TrimRight(want.String(), "\n") {
 		t.Errorf("the vocabulary block in %s drifted from canonicalAttributeKeys;\nreplace everything between %s\nand %s with:\n\n%s", docPath, start, end, want.String())
+	}
+}
+
+func TestCheckRejectsFreeFormStatusMessage(t *testing.T) {
+	for message, violations := range map[string]int{"": 0, "tool execution failed": 0, "cat: secrets.env: ...": 1} {
+		e := Edge{Name: "t", Normalize: func(RawInput) (ptrace.Traces, error) {
+			out := ptrace.NewTraces()
+			rs := out.ResourceSpans().AppendEmpty()
+			rs.Resource().Attributes().PutStr("service.name", "x")
+			s := rs.ScopeSpans().AppendEmpty().Spans().AppendEmpty()
+			s.Attributes().PutStr("gen_ai.operation.name", "execute_tool")
+			s.Attributes().PutStr("coding_agent.source", "native")
+			s.Attributes().PutStr("coding_agent.client.name", "x")
+			s.Status().SetCode(ptrace.StatusCodeError)
+			s.Status().SetMessage(message)
+			return out, nil
+		}}
+		if errs := Check(e); len(errs) != violations {
+			t.Errorf("message %q: want %d violations, got %v", message, violations, errs)
+		}
 	}
 }
 

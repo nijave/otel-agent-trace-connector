@@ -30,10 +30,14 @@ var contentEventNames = map[string]bool{
 }
 
 // Strip reduces a span's attributes to the canonical allowlist, removes
-// content-bearing span events entirely, and applies the same allowlist to
-// surviving events' attributes.
+// content-bearing span events entirely, applies the same allowlist to
+// surviving events' attributes, and clears any status message the connector
+// did not write.
 func Strip(span ptrace.Span) {
 	stripAttributes(span.Attributes())
+	if !canonical.IsCanonicalStatusMessage(span.Status().Message()) {
+		span.Status().SetMessage("")
+	}
 	span.Events().RemoveIf(func(event ptrace.SpanEvent) bool {
 		if contentEventNames[event.Name()] {
 			return true

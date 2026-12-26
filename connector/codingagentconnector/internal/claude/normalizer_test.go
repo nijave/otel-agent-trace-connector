@@ -759,7 +759,7 @@ func buildToolBatch(childStatus ptrace.StatusCode, childMessage string, parentSt
 
 // TestClaudePropagatesToolFailureToExecuteTool covers the same-batch status
 // propagation: an Error tool.execution child lifts its execute_tool parent to
-// Error with the child's message. Live evidence (7 days to 2026-11-08): 115
+// Error, without the child's message. Live evidence (7 days to 2026-11-08): 115
 // failed execution sub-spans whose execute_tool parents all stayed Unset.
 func TestClaudePropagatesToolFailureToExecuteTool(t *testing.T) {
 	input := buildToolBatch(ptrace.StatusCodeError, "command exited with code 1", nil)
@@ -768,7 +768,8 @@ func TestClaudePropagatesToolFailureToExecuteTool(t *testing.T) {
 	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
 	tool := findSpan(t, reassemble(sink), "execute_tool Bash")
 	require.Equal(t, ptrace.StatusCodeError, tool.Status().Code())
-	require.Equal(t, "command exited with code 1", tool.Status().Message())
+	require.Empty(t, tool.Status().Message(), "wire status messages can carry tool output")
+	require.Empty(t, findSpan(t, reassemble(sink), "claude_code.tool.execution").Status().Message())
 	// The child keeps its own Error: the parent copy is additive.
 	child := findSpan(t, reassemble(sink), "claude_code.tool.execution")
 	require.Equal(t, ptrace.StatusCodeError, child.Status().Code())
@@ -803,7 +804,7 @@ func TestClaudeToolFailurePropagatesAcrossScopeGroups(t *testing.T) {
 	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
 	toolOut := findSpan(t, reassemble(sink), "execute_tool Bash")
 	require.Equal(t, ptrace.StatusCodeError, toolOut.Status().Code())
-	require.Equal(t, "timeout waiting for tool", toolOut.Status().Message())
+	require.Empty(t, toolOut.Status().Message())
 }
 
 // TestClaudeToolFailurePropagationGuards covers the no-op cases: a child in
@@ -850,6 +851,6 @@ func TestClaudeToolFailurePropagationGuards(t *testing.T) {
 			buildToolBatch(ptrace.StatusCodeError, "child message", &errCode)))
 		tool := findSpan(t, reassemble(sink), "execute_tool Bash")
 		require.Equal(t, ptrace.StatusCodeError, tool.Status().Code())
-		require.Empty(t, tool.Status().Message(), "an already-Error parent keeps its own message")
+		require.Empty(t, tool.Status().Message())
 	})
 }

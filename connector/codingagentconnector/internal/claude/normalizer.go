@@ -230,8 +230,7 @@ func normalizeClaudeSpan(span ptrace.Span, version, resourceSessionID string, ca
 // claude_code.tool.execution child, so its canonical execute_tool parent stays
 // Unset and the failure is invisible at the execute_tool level. When an Error
 // child's parent (same trace ID, ParentSpanId equal to the parent's SpanId) is
-// an execute_tool span in this batch, the parent's status becomes Error with
-// the child's message; a parent that is already Error stays unchanged, and a
+// an execute_tool span in this batch, the parent's status becomes Error; a
 // child with Ok/Unset status changes nothing.
 //
 // This is best-effort by design: Claude Code exports a span when it ends, so a
@@ -275,9 +274,6 @@ func propagateToolExecutionFailures(traces ptrace.Traces) {
 			continue
 		}
 		parent.Status().SetCode(ptrace.StatusCodeError)
-		if msg := child.Status().Message(); msg != "" {
-			parent.Status().SetMessage(msg)
-		}
 	}
 }
 

@@ -183,7 +183,13 @@ func newChatSpan(record plog.LogRecord, version string, captureIdentity bool) (p
 	}
 	span.SetName(name)
 	span.SetTraceID(traceID)
-	span.SetSpanID(chatSpanID(requestID))
+	spanSeed := requestID
+	if isError {
+		// A failed stream attempt is logged as api_request and api_error
+		// under one request_id; the two spans need distinct ids.
+		spanSeed += "/" + eventNameError
+	}
+	span.SetSpanID(chatSpanID(spanSeed))
 	span.SetParentSpanID(parentID)
 	span.SetKind(ptrace.SpanKindClient)
 	start := end
@@ -258,9 +264,6 @@ func newChatSpan(record plog.LogRecord, version string, captureIdentity bool) (p
 	}
 	if isError {
 		span.Status().SetCode(ptrace.StatusCodeError)
-		if msg := attrString(attrs, "error"); msg != "" {
-			span.Status().SetMessage(msg)
-		}
 	}
 	return span, true
 }
@@ -282,10 +285,11 @@ const (
 	attemptCanonicalKey = "coding_agent.request.attempt"
 )
 
-// chatSpanID derives the synthesized span id from the request id: first 8
-// bytes of SHA-256, deterministic so replays produce the same id.
-func chatSpanID(requestID string) pcommon.SpanID {
-	sum := sha256.Sum256([]byte(requestID))
+// chatSpanID derives the synthesized span id from the request id (suffixed for
+// api_error records): first 8 bytes of SHA-256, deterministic so replays
+// produce the same id.
+func chatSpanID(seed string) pcommon.SpanID {
+	sum := sha256.Sum256([]byte(seed))
 	var id pcommon.SpanID
 	copy(id[:], sum[:8])
 	return id
