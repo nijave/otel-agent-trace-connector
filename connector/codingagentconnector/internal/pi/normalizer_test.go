@@ -1293,3 +1293,26 @@ func TestPiKeptSpanEventsUseCanonicalPolicy(t *testing.T) {
 	_, rawOutput := turn.Events().At(1).Attributes().Get("langfuse.observation.output")
 	require.True(t, rawOutput)
 }
+
+// TestPiFailedToolStatusCarriesNoToolOutput mirrors the shape
+// @amaster.ai/pi-telemetry 0.1.28 gives a failed tool with includePayloads off:
+// the result text becomes the span status message. The span is synthetic.
+func TestPiFailedToolStatusCarriesNoToolOutput(t *testing.T) {
+	input := ptrace.NewTraces()
+	scope := input.ResourceSpans().AppendEmpty().ScopeSpans().AppendEmpty()
+	scope.Scope().SetName(scopePrefix)
+	tool := scope.Spans().AppendEmpty()
+	tool.SetName("bash")
+	tool.Attributes().PutStr("toolName", "bash")
+	tool.Attributes().PutStr("error", "TOOL OUTPUT\n\nCommand exited with code 1")
+	tool.Status().SetCode(ptrace.StatusCodeError)
+	tool.Status().SetMessage("TOOL OUTPUT\n\nCommand exited with code 1")
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	span := findSpan(t, reassemble(sink), "execute_tool bash")
+	require.Equal(t, ptrace.StatusCodeError, span.Status().Code())
+	require.Empty(t, span.Status().Message())
+	_, hasError := span.Attributes().Get("error")
+	require.False(t, hasError)
+}

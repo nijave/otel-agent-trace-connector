@@ -72,6 +72,9 @@ rewrites each trace as one `invoke_agent openhands` root with reparented
 
 #### Attribute matrix
 
+Span status: the code passes through and the wire message drops, because it is
+free-form error text.
+
 Status is one of **mapped** (remapped onto the canonical key; a parenthetical
 names any wire condition under which the key is absent), **dropped**
 (deliberately removed from canonical output; recoverable only via a raw

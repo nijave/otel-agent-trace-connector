@@ -256,9 +256,6 @@ func newChatSpan(record plog.LogRecord, version string, captureIdentity bool) (p
 	}
 	if isError {
 		span.Status().SetCode(ptrace.StatusCodeError)
-		if msg := attrString(attrs, "error"); msg != "" {
-			span.Status().SetMessage(msg)
-		}
 	}
 	return span, true
 }

@@ -33,7 +33,7 @@ Version numbers are entries in the
 | --- | --- | --- |
 | 2.1.310 | `api_request` / `api_error` events carry `agent_id` and `parent_agent_id` for subagents ([monitoring docs](https://code.claude.com/docs/en/monitoring-usage#available-metrics-and-events)) | the logs edge maps `agent_id` but not `parent_agent_id` |
 | 2.1.331 | `claude_code.llm_request` spans add `gen_ai.usage.*`, `gen_ai.response.model`, and `gen_ai.operation.name`; native `gen_ai.usage.input_tokens` includes prompt-cache tokens | the edge overwrites native input tokens with the cache-exclusive `input_tokens`; `gen_ai.response.model` passes through |
-| 2.1.346 | spans add `error.type`, request settings, and tool names; failed turns have error status | `error.type` drops; request settings in the canonical vocabulary pass through; span status is preserved |
+| 2.1.346 | spans add `error.type`, request settings, and tool names; failed turns have error status | `error.type` drops; request settings in the canonical vocabulary pass through; the span status code is preserved, and the message drops |
 | 2.1.347 | on `llm_request`, `gen_ai.response.id` is the message ID, absent on failed requests; `gen_ai.request.model` drops the `[1m]` tag | the traces and logs chat sources no longer agree on `gen_ai.response.id` |
 | 2.1.349 | each API attempt has its own `api_request` event, with new `request_status`; cancelled, failed, and background requests are logged; `llm_request` token counts sum the attempts | under `chat_source: logs`, one request can give more than one chat span, and background checks can become chat spans |
 
@@ -183,7 +183,8 @@ parent Unset — so a failure was invisible at the canonical `execute_tool`
 level. The connector lifts a failed execution to its `execute_tool` parent:
 when an Error `tool.execution` child and its parent (same trace ID, child's
 parent span ID equal to the parent's span ID) are in the same OTLP batch, the
-parent's status becomes Error with the child's status message. A parent that
+parent's status becomes Error. The child's status message does not copy, and
+no canonical span keeps a wire status message. A parent that
 is already Error is unchanged, and a child with Ok/Unset status changes
 nothing. This is best-effort: Claude Code exports a span when it ends, so a
 failed child can land in a batch without its parent — in that case the child
@@ -333,7 +334,7 @@ Per claimed record:
 | Kind | Client |
 | End time | the record timestamp (the `event.timestamp` attribute when the record timestamp is zero) |
 | Start time | end − `duration_ms` (end when `duration_ms` is missing) |
-| Status | Unset for `api_request`; Error for `api_error`, message = the `error` attribute |
+| Status | Unset for `api_request`; Error for `api_error`, with no message (the `error` attribute is free-form text and drops) |
 
 | Log attribute | Canonical key |
 | --- | --- |
