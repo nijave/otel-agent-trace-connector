@@ -293,8 +293,8 @@ spans, and GenAI-semconv sources, so every source enters the same pipeline.
 spans: `traces` (default) keeps the native `claude_code.llm_request` spans;
 `logs` drops those spans and synthesizes chat spans from the
 `claude_code.api_request` / `claude_code.api_error` log records instead — the
-only way to put Claude Code's per-request cost and API failure status on the
-chat span. Exactly one source emits chat spans, so a request never duplicates.
+way to put Claude Code's per-request cost on the chat span. Exactly one source
+emits chat spans, so a request never duplicates.
 A deployment that splits Claude Code logs and traces across two connector
 instances must set the same value on both.
 
