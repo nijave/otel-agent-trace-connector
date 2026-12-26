@@ -12,7 +12,7 @@ item before you act on it, and delete it here when it is done.
 | `github.copilot.cost` is a billing multiplier but is mapped to `coding_agent.usage.cost` | branch `fix/copilot-cost-not-money` | No PR: live e2es not run. Spans already exported may hold multipliers as cost |
 | `opentelemetry.instrumentation.genai.openai` (1.2b0+) is not claimed | branch `fix/genai-openai-scope` | No PR: live e2es not run |
 | OpenCode 2.x (scope `effect`) produces no canonical spans | branch `fix/opencode-2x` | No PR: live e2e not run. In the branch, 2.x chat spans carry no usage (it is on the `invoke_agent` span), and no live stack runs 2.x |
-| `gen_ai.usage.input_tokens` includes cache tokens for some sources and excludes them for others | not yet pushed | Working decision: include them, as the GenAI semconv does |
+| `gen_ai.usage.input_tokens` includes cache tokens for some sources and excludes them for others | branch `fix/input-tokens-include-cache` | No PR: live e2es not run. Makes all edges cache-inclusive, as the GenAI semconv does |
 
 ## Code follow-ups
 
@@ -43,6 +43,11 @@ item before you act on it, and delete it here when it is done.
 
 ## Decisions for a maintainer
 
+- Input tokens: the Cursor change in `fix/input-tokens-include-cache` is
+  inferred. If Cursor's export already includes cache tokens, it double counts.
+  Strands' Anthropic provider before 1.58 still sends an uncached count. Cost
+  queries that add cache counters to `input_tokens` will double count, and
+  stored data keeps the old mixed meaning.
 - Claim the VS Code Copilot Chat Local harness scope (`copilot-chat`)?
 - Support the Strands TypeScript and Rust SDKs, whose scope is the service name?
 - Support Hermes through NeMo Relay (generic scope `opentelemetry`)?
