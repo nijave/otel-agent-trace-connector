@@ -257,23 +257,24 @@ sets exist on the `legacy-extension` branch.
 ## Cursor
 
 Verified from official docs (full attribute tables transcribed). All three
-metrics are monotonic delta Sums.
+metrics are monotonic Sums, delta by default; a destination can select
+cumulative.
 
 | Metric | Type | Attributes |
 | --- | --- | --- |
-| `cursor.token.usage` | Monotonic delta Sum, `{token}` | `cursor.token.type` (Always: input/output/cache_read/cache_creation), `cursor.model.name` (Optional, routed-intent collapsed), `cursor.api.status` (Optional: success/errored/aborted), `cursor.api.billable` (Optional bool) |
-| `cursor.tool.calls` | Monotonic delta Sum, `{call}`, value 1 | `cursor.tool.kind` (Always: builtin/mcp), `cursor.tool.name` (Always), `cursor.tool.status` (Always: success/failure/aborted), `cursor.mcp.server.name` (MCP only) |
-| `cursor.cost.usage` | Monotonic delta Sum, USD | `cursor.model.name` (Optional, same collapse rules) |
+| `cursor.token.usage` | Monotonic Sum, `{token}` | `cursor.token.type` (Always: input/output/cache_read/cache_creation), `cursor.model.name` (Optional, routed-intent collapsed), `cursor.api.status` (Optional: success/errored/aborted), `cursor.api.billable` (Optional bool) |
+| `cursor.tool.calls` | Monotonic Sum, `{call}`, value 1 | `cursor.tool.kind` (Always: builtin/mcp), `cursor.tool.name` (Always), `cursor.tool.status` (Always: success/failure/aborted), `cursor.mcp.server.name` (MCP only) |
+| `cursor.cost.usage` | Monotonic Sum, USD | `cursor.model.name` (Optional, same collapse rules), `cursor.api.status` (Optional), `cursor.api.billable` (Optional bool) |
 
 Resource attributes (not datapoint attrs): `service.name`="cursor",
 `service.version`, `cursor.team.id` (Always, int), `cursor.surface`
-(desktop/cli/cloud_agent/bugbot/grok_bot), `cursor.entrypoint`,
-`cursor.user.id`, `cursor.user.email`, `cursor.user.account_id`. No
+(desktop/cli/cloud_agent/bugbot/grok_bot/sdk/unspecified), `cursor.entrypoint`,
+`cursor.user.id`, `cursor.user.email`, `cursor.user.account_id`,
+`cursor.project.id`. No
 `cursor.session.id` attribute exists on metrics — metric datapoints carry no
 correlation IDs (no conversation, request, or usage event id); those appear
 on logs only. Per-conversation analysis uses the `cursor.api.request` logs,
-grouped on `cursor.conversation.id` (wire reference checked 2026-10-19;
-see [docs/harnesses/cursor.md](harnesses/cursor.md)).
+grouped on `cursor.conversation.id` (wire reference checked 2026-12-25; see [docs/harnesses/cursor.md](harnesses/cursor.md)).
 
 ## Hermes
 
@@ -400,7 +401,8 @@ layer).
 - **Cursor**: `cursor.team.id` is a resource attribute, not a datapoint
   attribute, and no `cursor.session.id` exists on metrics. The resource list
   also carries `cursor.user.email` and `cursor.user.account_id`, and
-  `cursor.surface` includes the `grok_bot` surface (checked 2026-10-19).
+  `cursor.surface` includes the `grok_bot` and `sdk` surfaces (checked
+  2026-12-25).
 - **OpenCode plugin**: the `@devtheops` plugin's older catalog lists
   `opencode.lines_of_code.*`; v2.0.1 no longer emits them (checked
   2026-10-19).
@@ -426,7 +428,7 @@ layer).
 - Strands metrics: https://strandsagents.com/docs/user-guide/observability-evaluation/metrics/
   and https://github.com/strands-agents/sdk-python (strands-py/src/strands/telemetry/)
 - Cline telemetry source: https://github.com/cline/cline/blob/main/src/services/telemetry
-- Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
+- Cursor OTel Wire Reference: https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire
   (resource attributes — checked 2026-10-19)
 - Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)
 - Pi extension: https://github.com/mprokopov/pi-otel-telemetry

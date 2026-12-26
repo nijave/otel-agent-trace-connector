@@ -34,7 +34,7 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | **Cline** | metrics + logs (no traces) | yes (log events) | partial, **hashed** | yes (native) | no |
 | **Pi** | traces (via extensions) | yes | **yes, real `cwd` path** | via extensions | yes (traces edge, `@amaster.ai/pi-telemetry`) |
 | **Kilo** | traces + logs | thin (removed from AI SDK spans) | no (SQLite only) | no | no |
-| **Cursor** | metrics + logs (native, Enterprise beta) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
+| **Cursor** | metrics + logs (native, Enterprise plan) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
 | **Hermes** | traces + metrics + logs (gateway health only) | no (plugin only) | no | yes, health gauges only | no |
 | **OpenCode** | traces + logs (native, new) | yes (native spans, no cost) | no (plugins add it) | via plugins | yes (traces edge) |
 | **OpenHands** | traces (native) | yes (LLM spans; streamed completions carry none) | no (pass it yourself) | no | yes (traces edge) |
@@ -150,18 +150,20 @@ it via `OTEL_RESOURCE_ATTRIBUTES`.
 
 ## Cursor
 
-Cursor (Anysphere) now has **native OpenTelemetry Export**, but it's an
-**Enterprise-plan beta**, server-side, and **metrics + logs only — no traces**.
+Cursor (renamed the Grok Build desktop app on 2026-11-30; wire names are still
+`cursor.*`) has **native OpenTelemetry Export** on the
+**Enterprise plan**, server-side, and **metrics + logs only — no traces**.
 This updates the earlier assumption that Cursor's OTel only came from
 hooks/plugins.
 
 - Configured by admins in **Team Settings → OpenTelemetry Export** (server-side,
   not a client env-var toggle). OTLP/HTTP binary protobuf to `/v1/metrics` and
   `/v1/logs`; gRPC and JSON not supported. Scope `cursor.telemetry`/`0.1.0`.
-- Covers the desktop, cli, cloud_agent, bugbot, and grok_bot surfaces via
-  `cursor.surface`. No separate native CLI OTel story exists.
+- Covers the desktop, cli, cloud_agent, bugbot, grok_bot, and sdk surfaces via
+  `cursor.surface`. The Grok Build TUI documents its own separate stream, not audited here.
 - Normal delivery: metrics at-most-once, logs at-least-once (dedupe on
-  `cursor.event.id`). No prompt content.
+  `cursor.event.id`). No prompt or tool content unless a team opts in,
+  except scrubbed shell command text and URLs on Grok Bot action records.
 
 **Token usage — yes, natively.** Metric `cursor.token.usage` (by
 `cursor.token.type` = input/output/cache_read/cache_creation) plus the
@@ -176,11 +178,11 @@ directory, repo name, branch, or project. You must use hook tooling to get repo
 identity:
 
 - **`opentelemetry-hooks`** (`o11y-dev`): installs into `~/.cursor/hooks.json`,
-  emits GenAI-semconv **traces** + logs with `gen_ai.client.workspace`,
-  `gen_ai.client.repository_root`, `vcs.repository.name`, `vcs.ref.head.name`,
+  emits GenAI-semconv **traces** (logs opt-in) with `o11y.client.workspace`,
+  `o11y.client.repository_root`, `vcs.repository.name`, `vcs.ref.head.name`,
   and a SHA-256 of a credential-free normalized Git remote
-  (`gen_ai.client.repository.remote.sha256`). Canonical ops: `chat`/
-  `execute_tool`/`invoke_agent`.
+  (`o11y.client.repository.remote.sha256`) as of v0.16.0. Reconstructed scopes
+  use `execute_tool`/`invoke_agent`.
 - **`last9/cursorscope`**: Node hook collector; span shape `invoke_agent Cursor`
   (attrs `cursor.repo`, `gen_ai.request.model`, `gen_ai.conversation.id`),
   `execute_tool` (with `gen_ai.tool.name`), subagent `invoke_agent`.
@@ -347,9 +349,10 @@ noted.
   `cline.api.ttft.seconds`/`duration.seconds`/`throughput.tokens_per_second`,
   `cline.hooks.*`, `cline.ai_output.accepted/rejected.*`,
   `cline.grpc.response.size_bytes`, gauge `cline.workspace.active_roots`.
-- **Cursor** — Enterprise beta, server-side: `cursor.token.usage` (by
+- **Cursor** — Enterprise plan, server-side: `cursor.token.usage` (by
   `cursor.token.type`), `cursor.tool.calls` (by `cursor.tool.kind`),
-  `cursor.cost.usage`. Delta temporality. Metrics + logs only, no traces.
+  `cursor.cost.usage`. Delta (default) or cumulative temporality. Metrics + logs
+  only, no traces.
 - **Hermes** — gauges only, gateway/cron health: `hermes.gateway.up/state/busy/
   drainable/active_agents/background_work/background_delegations/
   restart_requested`, `hermes.platform.up/degraded`, cron scheduler gauges. No
@@ -445,9 +448,8 @@ either.
   normalizer.
 - **Kilo** emits `opencode.*`-namespaced spans and deliberately strips
   `gen_ai.*`; no match.
-- **Cursor**: the native metrics/logs surface already feeds the connector's
-  logs edge (re-verified against the 2026-08-22 wire reference: all ten log
-  logs edge covers all ten log events and three metrics; `plugin.installed`
+- **Cursor**: the native logs surface already feeds the connector's logs edge
+  (re-verified against the wire reference on 2026-12-25; `plugin.installed`
   carries no conversation id, so the standing no-conversation-id policy
   declines it).
   Correction records annotate the joined chat span with the correction kind
@@ -478,8 +480,8 @@ candidate.
 - Kilo telemetry source: https://github.com/Kilo-Org/kilocode (packages/kilo-telemetry)
 - Kilo PR #9669 (removes `ai.*`/`gen_ai.*` span emission):
   https://github.com/Kilo-Org/kilocode/pull/9669
-- Cursor OpenTelemetry Export: https://cursor.com/docs/enterprise/opentelemetry-export
-- Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
+- Cursor OpenTelemetry Export: https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export
+- Cursor OTel Wire Reference: https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire
 - Cursor hook tooling: https://github.com/o11y-dev/opentelemetry-hooks,
   https://github.com/last9/cursorscope, https://github.com/openlit/openlit
 - Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)
