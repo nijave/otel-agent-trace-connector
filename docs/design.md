@@ -732,8 +732,10 @@ golden fixtures:
 - Usage primary source follows the wire: 0.1.28 sends counters only inside a
   serialized `usage` JSON object, older releases send flat `usage.*`
   attributes, and each canonical counter falls back to the flat key when the
-  object omits it. Cost (`usage.cost.total`, the object's `cost` and
-  `cacheWrite1h`) has no canonical counterpart and stays in the raw pipeline.
+  object omits it. The per-request total (the object's `cost.total`, else
+  `usage.cost.total`) maps to `coding_agent.usage.cost`; the per-component
+  costs and `cacheWrite1h` have no canonical counterpart and stay in the raw
+  pipeline.
 - `gen_ai.provider.name` comes from the wire's `provider` attribute when it
   exists (0.1.9). 0.1.28 dropped it and prefixes `model` with the gateway
   instead, so the edge derives the provider only when `model` is exactly
