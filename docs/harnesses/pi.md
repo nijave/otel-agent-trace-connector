@@ -176,9 +176,10 @@ output (the raw pipelines preserve it):
   `TELEMETRY_SERVICE_VERSION` or `OTEL_RESOURCE_ATTRIBUTES`, so it is not
   Pi's own version — `@amaster.ai/pi-telemetry@0.1.28` `dist/otel.js`,
   `dist/langfuse/exporters.js`, checked 2026-10-19)
-- `coding_agent.source.event` (original native span name for turns and
-  tools; the constant `llm-generation` for generation spans, so the lane and
-  index suffix drops)
+- `coding_agent.source.event` (the constant `chat-turn` for turns and
+  `llm-generation` for generation spans, so the lane and index suffix drops;
+  `toolName` for tools, never the raw span name, which carries the command or
+  file path when the extension's `includePayloads` is on)
 
 Because the canonical attribute map is rebuilt rather than filtered, no raw
 key survives on a kept span — Langfuse observation baggage (`langfuse.*`),
