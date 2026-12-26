@@ -201,7 +201,7 @@ func TestAPIErrorSetsErrorStatus(t *testing.T) {
 	require.Equal(t, 1, spans.Len())
 	span := spans.At(0)
 	require.Equal(t, ptrace.StatusCodeError, span.Status().Code())
-	require.Equal(t, "rate limit exceeded", span.Status().Message())
+	require.Empty(t, span.Status().Message(), "the free-form error attribute never reaches canonical output")
 	// api_error carries no tokens, cost, or ttft_ms: none of those keys map.
 	for _, key := range []string{
 		"gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",

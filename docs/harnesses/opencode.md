@@ -82,6 +82,9 @@ Span-name renames:
 
 #### Attribute matrix
 
+Span status: the code passes through and the wire message drops. The AI SDK
+puts `error.message` there, which for a failed tool call can hold tool output.
+
 Status is one of **mapped** (remapped onto the canonical key; a parenthetical
 names any wire condition under which the key is absent), **dropped**
 (deliberately removed from canonical output; recoverable only via a raw

@@ -30,7 +30,8 @@ exactly this: usage, cost, and performance, uniform across harnesses.
 4. Bound memory and latency under missing, duplicated, delayed, or malformed events.
 5. Keep prompt text, tool arguments, and tool output out of canonical
    output unconditionally; recommended harness defaults keep them off the
-   wire entirely.
+   wire entirely. Wire span status messages and exception messages and
+   stacktraces can hold tool output, so they stay out too.
 6. Package the component independently and compose it into a pinned Collector
    distribution with OCB.
 

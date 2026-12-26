@@ -93,6 +93,10 @@ no cross-span lookup: the same span states both the agent and its parent.
 
 #### Attribute matrix
 
+Span status: the code passes through and the wire message drops. The pinned
+0.1.28 extension puts a failed tool's result text there, even with
+`includePayloads` off.
+
 Status is one of **mapped** (remapped onto the canonical key; a parenthetical
 names any wire condition under which the key is absent), **dropped**
 (deliberately removed from canonical output; recoverable only via a raw
