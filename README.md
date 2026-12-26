@@ -24,8 +24,9 @@ OCB-built distribution for coding-agent traces:
   `ai.streamText.doStream`, `ai.toolCall`) into one `invoke_agent opencode`
   canonical trace per model step, dropping internal instrumentation spans and
   all content attributes.
-- **GitHub Copilot:** normalizes native GenAI-semconv traces from Copilot CLI
-  and VS Code Chat (`invoke_agent`/`chat`/`execute_tool`) through the shared
+- **GitHub Copilot:** normalizes native GenAI-semconv traces
+  (`invoke_agent`/`chat`/`execute_tool`) from the Copilot runtime (CLI, app, VS
+  Code Agent Host; not the VS Code Local harness) through the shared
   GenAI-semconv edge
 - **Claude Code:** preserves its native span hierarchy and normalizes the
   interaction, LLM, and tool span names and attributes into the same canonical
