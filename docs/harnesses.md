@@ -125,8 +125,10 @@ across extensions (custom `session.cwd`/`llm.usage.*` vs `gen_ai.*` +
 ## Kilo
 
 Kilo Code CLI (`@kilocode/cli`, a fork of OpenCode). Native OTLP export. Last
-verified 2026-12-25 against `v7.11.3` by source and docs review, not a wire
-capture.
+verified 2026-12-25 against `v7.11.3` by source and docs review, plus an offline
+wire capture of one `kilo run` tool turn against a mock model. The capture
+confirmed the scope name, `Tool.execute` attributes, and absence of `ai.*`,
+`gen_ai.*`, and token attributes.
 
 - `OTEL_EXPORTER_OTLP_ENDPOINT` turns export on. The CLI posts OTLP/HTTP JSON
   traces and logs to `<endpoint>/v1/traces` and `/v1/logs`. It also reads
@@ -169,8 +171,7 @@ get a repo dimension, inject it via `OTEL_RESOURCE_ATTRIBUTES`.
 ([Effect `OtlpTracer`](https://github.com/Effect-TS/effect-smol/blob/effect%404.0.0-beta.83/packages/effect/src/unstable/observability/OtlpTracer.ts)),
 so by default it is `opencode`, the exact scope the OpenCode edge claims. Kilo
 emits none of the `ai.*` span names that edge rewrites, so the edge claims
-these groups and produces no canonical spans. This comes from source analysis
-and has not been run against a Kilo wire capture.
+these groups and produces no canonical spans.
 
 ## Cursor
 
