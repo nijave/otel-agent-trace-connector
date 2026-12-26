@@ -1,6 +1,12 @@
 # OpenCode — OpenTelemetry signal reference
 
-OpenCode exports two independent native OTel paths: Vercel AI SDK **traces**
+> **The connector supports OpenCode 1.x only.** OpenCode 2.x (`@opencode/cli`)
+> no longer emits the Vercel AI SDK spans, and its spans use the `effect`
+> instrumentation scope, so the connector emits no canonical spans for it. See
+> [OpenCode 2.x](#opencode-2x-not-claimed). Everything else on this page
+> describes 1.x (`opencode-ai`) unless it says 2.x.
+
+OpenCode 1.x exports two independent native OTel paths: Vercel AI SDK **traces**
 (`ai.streamText`, `ai.streamText.doStream`, `ai.toolCall` plus internal
 Effect noise) in the native `opencode` scope, and separate Effect **logs**.
 The connector claims groups containing the traces scope, keeps only the
@@ -14,12 +20,39 @@ and the policy behind it.
 
 | Signal | Native support | Connector support |
 | --- | --- | --- |
-| Traces | native since v1.4.5 (2026-04-15, "Export AI SDK telemetry spans to OTLP trace backends"); Vercel AI SDK spans in the native `opencode` scope, exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `experimental.openTelemetry: true` (the key is still under `experimental` in 1.19.3); absent when `OPENCODE_EXPERIMENTAL_NATIVE_LLM=true` routes a supported provider around the AI SDK | traces edge (below) |
+| Traces | native since v1.4.5 (2026-04-15, "Export AI SDK telemetry spans to OTLP trace backends"); Vercel AI SDK spans in the native `opencode` scope, exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `experimental.openTelemetry: true` (the key is still under `experimental` in 1.19.6); absent when `OPENCODE_EXPERIMENTAL_NATIVE_LLM=true` routes a supported provider around the AI SDK. 2.x exports Effect spans in the `effect` scope instead | 1.x: traces edge (below); 2.x: none |
 | Logs | native — Effect spans/logs, exported whenever `OTEL_EXPORTER_OTLP_ENDPOINT` points at a collector, independent of the trace path | not consumed |
-| Metrics | none native (OpenCode registers only OTLP trace and log exporters); available only via plugins | not applicable |
+| Metrics | none native in 1.x or 2.x (OpenCode registers only OTLP trace and log exporters); available only via plugins | not applicable |
 
-Last verified: Traces, Logs, and Metrics 2026-10-19 (OpenCode 1.19.3; see
-Sources).
+Last verified: Traces, Logs, and Metrics 2026-12-25 against OpenCode 1.19.6
+and 2.6.7, by source and docs review, not a wire capture. The last wire capture
+is OpenCode 1.19.3 (2026-10-19), the version the live e2e pins.
+
+## OpenCode 2.x (not claimed)
+
+OpenCode 2 is a rewrite published as `@opencode/cli` (2.6.7 on 2026-12-22). The
+1.x package, `opencode-ai`, has 1.19.6 as its `latest` tag. From the 2.6.7
+source:
+
+- `experimental.openTelemetry` is listed as an unsupported V1 field and is
+  ignored. No package imports the Vercel AI SDK spans' producer (`ai`).
+- Traces and logs export over OTLP/HTTP JSON when
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The background service is a separate
+  process, so the variable must be set on it too.
+- Effect 4.1.0's tracer puts every span in the instrumentation scope `effect`
+  (resource `service.name` = `opencode`). The connector's OpenCode edge claims
+  only the scope `opencode`, and no other edge claims `effect`.
+- Some spans carry GenAI semantic-convention attributes, which the connector
+  does not read:
+
+| 2.x span | Attributes |
+|---|---|
+| `SessionStep.attempt` | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.agent.name`, `session.id`; when present: `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens` / `output_tokens` / `cache_read.input_tokens` / `cache_creation.input_tokens`, `error.type`, `opencode.llm.first_output_ms`, `opencode.retry.attempt` |
+| `LLM.stream` | `gen_ai.provider.name`, `gen_ai.request.model`, `session.id` |
+| `Tool.execute` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.agent.name`, `session.id` |
+
+Supporting 2.x needs a new claim profile and normalizer, and a wire capture to
+confirm the shape above.
 
 ## Traces
 
@@ -183,6 +216,8 @@ The connector writes these itself rather than remapping them from raw keys:
 
 ### Native support
 
+This section describes 1.x; for 2.x see [OpenCode 2.x](#opencode-2x-not-claimed).
+
 OpenCode's second native path — Effect spans (`Tool.execute` with
 `tool.name`/`message.id`/`tool.call_id`) and Effect **logs** — exports
 whenever `OTEL_EXPORTER_OTLP_ENDPOINT` points at a collector, independent of
@@ -204,13 +239,14 @@ No native OTel metrics: OpenCode's OTLP setup builds only a trace exporter
 and a log exporter. Two independent plugins fill the gap (full attribute
 tables in [docs/metrics.md](../metrics.md)):
 
-- **`@devtheops/opencode-plugin-otel`** mirrors Claude Code's metric
+- **`@devtheops/opencode-plugin-otel`** (2.x of the plugin targets OpenCode 2
+  only; the OpenCode 1 plugin lives on its `v1` branch) mirrors Claude Code's metric
   catalog: `opencode.session.count`, `opencode.token.usage`,
   `opencode.cost.usage`, `opencode.commit.count`, `opencode.tool.duration`, `opencode.cache.count`,
   `opencode.session.duration`, `opencode.message.count`,
   `opencode.session.token.total`, `opencode.session.cost.total`,
   `opencode.model.usage`, `opencode.retry.count`, `opencode.subtask.count`.
-  v2 no longer emits `lines_of_code.count`/`.total`.
+  Plugin 2.x does not emit `lines_of_code.count`/`.total`.
 - **`@gcornut/opencode-otel`** offers 8 counters with a
   `telemetryProfile: "claude-code"` rename.
 
@@ -228,6 +264,24 @@ is native to OpenCode itself.
   — traces signal and the attribute matrix above, last verified 2026-10-19
   against OpenCode 1.19.3 and the live capture of 2026-10-19 (OpenCode 1.19.3,
   `opencode-go` provider, `glm-5.3-flash`)
+- OpenCode v1.19.6 compared with v1.19.3, checked 2026-12-25: the `ai` pin is
+  still 6.0.168, and the only changes to the session LLM, observability, and
+  config files cited below remove unused imports or exports.
+- OpenCode v2.6.7 source and docs, checked 2026-12-25:
+  - [`packages/core/src/config/normalize.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/config/normalize.ts#L47-L53)
+    — `openTelemetry` is unsupported
+  - [`packages/util/src/observability.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/util/src/observability.ts)
+    and [`observability/otlp.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/util/src/observability/otlp.ts)
+    — log and trace exporters; no metrics exporter
+  - [`packages/core/src/session/runner/step.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/session/runner/step.ts#L87-L96)
+    ([usage, L311-L323](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/session/runner/step.ts#L311-L323)),
+    [`tool.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/tool.ts#L306-L312),
+    [`session/runner/llm.ts`](https://github.com/anomalyco/opencode/blob/v2.6.7/packages/core/src/session/runner/llm.ts#L605)
+    (`session.id` on the turn's spans)
+  - [Troubleshooting: Export telemetry](https://github.com/anomalyco/opencode/blob/v2.6.7/services/site/src/docs/content/troubleshooting.mdx#L148-L176)
+  - Effect 4.1.0
+    [`OtlpTracer.ts`](https://unpkg.com/effect@4.1.0/src/observability/OtlpTracer.ts)
+    — scope name `effect`
 - OpenCode v1.19.3 source, checked 2026-10-19:
   - [`packages/core/src/observability/otlp.ts`](https://github.com/anomalyco/opencode/blob/v1.19.3/packages/core/src/observability/otlp.ts#L50-L76)
     — log and trace exporters gated only on `OTEL_EXPORTER_OTLP_ENDPOINT`; no
@@ -260,12 +314,13 @@ is native to OpenCode itself.
   https://github.com/anomalyco/opencode/releases/tag/v1.4.5 and
   https://github.com/anomalyco/opencode/pull/22526 — first release exporting
   AI SDK spans, checked 2026-10-19
-- OpenCode plugin `@devtheops/opencode-plugin-otel` v2.0.1:
-  https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.0.1/README.md
-  — metrics catalog, checked 2026-10-19
+- OpenCode plugin `@devtheops/opencode-plugin-otel` v2.1.0:
+  https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.1.0/README.md
+  — metrics catalog, checked 2026-12-25
 - OpenCode plugin `@gcornut/opencode-otel`:
   https://github.com/gcornut/opencode-otel/blob/68f2caf9f7f01530f6bafa07a2cdd6b17aee5316/README.md
-  — 8 counters and `telemetryProfile`, checked 2026-10-19
+  — 8 counters and `telemetryProfile`, checked 2026-10-19 (no newer commit
+  on 2026-12-25)
 - [docs/otel-signals.md](../otel-signals.md) — traces/logs/metrics signal
   summary, refreshed 2026-08-29
 - [docs/metrics.md](../metrics.md) — full metrics instrument catalog,

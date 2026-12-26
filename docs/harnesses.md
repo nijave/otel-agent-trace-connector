@@ -245,15 +245,22 @@ backends as standalone plugins, not core.
 ## OpenCode
 
 OpenCode (`anomalyco/opencode`, formerly `sst/opencode`) is the most-starred
-open-source coding agent (~172K stars, ~7.5M MAU per opencode.ai). Native
-OTel (traces + logs only) is undocumented — the AI SDK span export shipped
-in v1.4.5 (2026-04-15,
+open-source coding agent (~236K GitHub stars on 2026-12-25). Two major lines
+exist: 1.x (`opencode-ai`, `latest` 1.19.6) and the 2.x rewrite (`@opencode/cli`,
+2.6.7). **The connector supports 1.x only.** 2.x documents OTLP traces and logs,
+but ignores `experimental.openTelemetry`, emits no `ai.*` spans, and puts its
+spans (some with `gen_ai.*` attributes) in the `effect` scope, which no
+connector edge claims (source review of v2.6.7, 2026-12-25; see
+[OpenCode 2.x](harnesses/opencode.md#opencode-2x-not-claimed)).
+
+The rest of this section describes 1.x. There, native OTel (traces + logs only)
+shipped AI SDK span export in v1.4.5 (2026-04-15,
 [anomalyco/opencode#22526](https://github.com/anomalyco/opencode/pull/22526));
-releases since then emit the Vercel AI SDK spans the connector claims when
+1.x releases since then emit the Vercel AI SDK spans the connector claims when
 `experimental.openTelemetry: true` and `OTEL_EXPORTER_OTLP_ENDPOINT` is set
-(re-verified against 1.19.3, checked 2026-10-19; see
+(source re-verified against 1.19.6, checked 2026-12-25; see
 [docs/harnesses/opencode.md](harnesses/opencode.md)). The richer story
-(metrics, cost, repo identity) comes from plugins.
+(metrics, cost, repo identity) comes from plugins. V1 plugins do not run on 2.x.
 
 Two independent native paths:
 - **Vercel AI SDK spans** (`ai.streamText`, `ai.toolCall`), enabled by
@@ -279,7 +286,8 @@ identity:
   `vcs.repository.ref.name`, `enduser.id` = git author email,
   `opencode.directory`, `opencode.worktree`). No cost.
 - **`@devtheops/opencode-plugin-otel`** — de-facto standard (SigNoz/Grafana/
-  Honeycomb/Datadog docs). Metrics + logs + traces using **OpenInference**
+  Honeycomb/Datadog docs); plugin 2.x targets OpenCode 2 only, with the
+  OpenCode 1 plugin on its `v1` branch. Metrics + logs + traces using **OpenInference**
   conventions; full token/cost metrics; repo identity only as a hashed
   `project.id` (`Hash.fast("git-remote:<normalized-remote>")`).
 - **`opentelemetry-hooks`** — traces + logs with `cwd` + `session_id`; no tokens.
@@ -407,15 +415,15 @@ noted.
   `@the-agency/pi-observability`: no metrics.
 - **OpenCode** — none native (OpenCode registers only OTLP trace and log
   exporters). Metrics come from plugins:
-  `@devtheops/opencode-plugin-otel` v2.0.1 (`opencode.session.count`,
+  `@devtheops/opencode-plugin-otel` v2.1.0 (`opencode.session.count`,
   `opencode.token.usage`, `opencode.cost.usage`, `opencode.commit.count`,
   `opencode.tool.duration`, `opencode.cache.count`,
   `opencode.session.duration`, `opencode.message.count`,
   `opencode.session.token.total`, `opencode.session.cost.total`,
   `opencode.model.usage`, `opencode.retry.count`, `opencode.subtask.count`;
-  v2 no longer emits `opencode.lines_of_code.count`/`.total`);
+  plugin 2.x does not emit `opencode.lines_of_code.count`/`.total`);
   `@gcornut/opencode-otel` offers 8 counters with a
-  `telemetryProfile: "claude-code"` rename (checked 2026-10-19; see
+  `telemetryProfile: "claude-code"` rename (checked 2026-12-25; see
   [docs/harnesses/opencode.md](harnesses/opencode.md)).
 
 ## Relevance to the connector
@@ -512,8 +520,8 @@ candidate.
 - Hermes rejected in-tree OTel PR (policy): https://github.com/NousResearch/hermes-agent/pull/9596
 - Cross-harness OTel normalization: https://github.com/o11y-dev/opentelemetry-hooks
 - OpenCode: https://github.com/anomalyco/opencode (formerly `sst/opencode`);
-  plugin https://github.com/DEVtheOPS/opencode-plugin-otel (v2.0.1, checked
-  2026-10-19)
+  plugin https://github.com/DEVtheOPS/opencode-plugin-otel (v2.1.0, checked
+  2026-12-25)
 - OpenHands SDK observability: https://docs.openhands.dev/sdk/guides/observability,
   https://docs.openhands.dev/sdk/guides/metrics
 - Codex OTel metrics: https://github.com/openai/codex/blob/main/codex-rs/otel/README.md
