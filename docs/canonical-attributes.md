@@ -171,7 +171,8 @@ from.
     the GenAI edge keeps it verbatim, distinct from the registry's
     `gen_ai.response.status`, which tracks response lifecycle.
   - `gen_ai.event.start_time`, `gen_ai.event.end_time`: Strands emits them
-    natively on every span and the GenAI edge keeps them verbatim.
+    natively on its spans (not on `execute_structured_output` or `decision`) and
+    the GenAI edge keeps them verbatim.
 - **Connector namespace**: `coding_agent.request.service_tier`,
   `coding_agent.request.attempt`, `coding_agent.usage.cost`, `coding_agent.source`, `coding_agent.source.scope`,
   `coding_agent.source.event`, `coding_agent.client.name`,

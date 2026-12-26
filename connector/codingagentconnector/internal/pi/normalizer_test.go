@@ -219,6 +219,24 @@ func TestPiTraceNormalizerMapsToolSpansByAttributeName(t *testing.T) {
 	}
 }
 
+// TestPiTraceNormalizerToolSourceEventDropsArgumentSummary uses a synthetic
+// span: with includePayloads on, pi-telemetry names a tool span
+// "<toolName> [<command or path>]" (dist/langfuse/mapping.js,
+// toolObservationName), and that content must not reach canonical output.
+func TestPiTraceNormalizerToolSourceEventDropsArgumentSummary(t *testing.T) {
+	input := ptrace.NewTraces()
+	scope := input.ResourceSpans().AppendEmpty().ScopeSpans().AppendEmpty()
+	scope.Scope().SetName("@amaster.ai/pi-telemetry")
+	tool := scope.Spans().AppendEmpty()
+	tool.SetName("bash [echo synthetic-secret]")
+	tool.Attributes().PutStr("toolName", "bash")
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	normalized := findSpan(t, reassemble(sink), "execute_tool bash")
+	require.Equal(t, "bash", attrString(t, normalized, "coding_agent.source.event"))
+}
+
 // TestPiTraceNormalizerReparentsOrphansToFirstAgentRoot covers the observed
 // multi-turn shape: one trace per user input holds several agentic iterations,
 // every span references a phantom parent, and each iteration emits its own

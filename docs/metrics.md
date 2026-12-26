@@ -42,9 +42,9 @@ Each entry carries a sourcing marker:
 | **Claude Code** | 8 counters | Docs | monitoring docs (checked 2026-10-19) |
 | **openai-v2 / util-genai** | histograms | Source + Docs | GenAI semconv spec |
 | **Strands** | counters + histograms | Source | TS SDK diverges from Python |
-| **Cline** | 30+ instruments | Source (legacy branch) | `main` emits logs instead |
+| **Cline** | 30+ instruments | Source (legacy branch) | v4.1.30 records a subset; tokens are logs |
 | **Cursor** | 3 delta sums | Docs | resource attrs, not datapoint attrs |
-| **Hermes** | 16 gauges | Source | gateway health only |
+| **Hermes** | 20 gauges + Relay metrics | Source | gauges are gateway health only |
 | **Pi** | counters + histograms | Source | extension, no model label |
 | **OpenCode plugin** | counters + histograms | Source | `@devtheops` extension |
 | **Kilo** | none | n/a | traces + logs only |
@@ -56,7 +56,9 @@ Verified from source (repo clone commit `4f39251`): `codex-rs/otel` crate plus
 core call sites. Session metrics carry a fixed tag set appended to every
 datapoint; global-client metrics carry none. Re-verified against the
 `rust-v0.163.0` tag (commit `83086188`, checked 2026-10-19; see
-[docs/harnesses/codex.md](harnesses/codex.md)).
+[docs/harnesses/codex.md](harnesses/codex.md)). Checked again against the
+source at `rust-v0.180.0` (commit `cc8ab2ea`, 2026-12-25): the instruments in
+the table are still defined. Not every tag set was re-read.
 
 The default `otel.metrics_exporter` is `statsig`, which sends to OpenAI and
 follows `[analytics] enabled`. Since Codex 0.163.0
@@ -64,8 +66,8 @@ follows `[analytics] enabled`. Since Codex 0.163.0
 OTLP metrics exporter works even with analytics turned off: set
 `otel.metrics_exporter` to an `otlp-http` or `otlp-grpc` exporter in
 `~/.codex/config.toml`, or to `"none"` to turn it off. The published
-advanced-config docs still say disabling analytics also disables custom OTLP
-metrics exporters; the source is authoritative (checked 2026-10-19).
+[advanced-config docs](https://developers.openai.com/codex/config-advanced)
+say the same (checked 2026-12-25).
 
 **Session tags** (appended to every session metric): `auth_mode` (optional),
 `session_source`, `originator`, `service_name` (optional), `model`,
@@ -74,10 +76,10 @@ metrics exporters; the source is authoritative (checked 2026-10-19).
 
 | Metric | Type | Attributes (beyond session tags) |
 | --- | --- | --- |
-| `codex.thread.started` | Counter | `is_git` |
+| `codex.thread.started` | Counter | `is_git`, `is_worktree` |
 | `codex.conversation.turn.count` | Counter | none explicit |
 | `codex.turn.network_proxy` | Counter | `active`, `tmp_mem_enabled` |
-| `codex.tool.call` | Counter | `tool`, `success`, `sandbox`, `sandbox_policy`; MCP tools add `mcp_server`, `mcp_server_origin` |
+| `codex.tool.call` | Counter | `tool`, `success`, `sandbox`, `sandbox_policy`; MCP tools add `mcp_server`, `mcp_server_origin`; `product_sku` when set |
 | `codex.tool.unified_exec` | Counter | `tty` |
 | `codex.websocket.request` | Counter | `success` |
 | `codex.websocket.event` | Counter | `kind` (WS message type, e.g. `response.completed`, or `parse_error`/`unknown`), `success` |
@@ -94,9 +96,18 @@ metrics exporters; the source is authoritative (checked 2026-10-19).
 | `codex.mcp.tools.fetch_uncached.duration_ms` | Histogram | `trigger` = initial/explicit (only when `is_codex_apps_mcp_server`), else none; no session tags |
 | `codex.startup_prewarm.duration_ms` | Histogram | `status` = cancelled/ready/failed or unavailable status |
 | `codex.remote_models.load_cache.duration_ms` | Histogram | none; no session tags |
-| `codex.shell_snapshot.duration_ms` | Histogram | `success` |
+| `codex.shell_snapshot.duration_ms` | Histogram | `version`, `success` |
 | `codex.session_started` | Counter | **Not enumerated** — README example only, no production call site |
 | `codex.request_latency` | Histogram | **Not enumerated** — README example only, no production call site |
+
+New instrument families in
+[`otel/src/metrics/names.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/otel/src/metrics/names.rs)
+that were not there at 0.163.0 include these, not enumerated in the table:
+`codex.exec_command.*`, `codex.websocket.connect` (and `.duration_ms`),
+`codex.multi_agent.spawned`, `codex.turn.pre_sampling.duration_ms`,
+`codex.turn.critical_path.*`, `codex.responses.reasoning_replay`,
+`codex.responses.reasoning_items_removed`, and
+`codex.additional_context` (and `.value_bytes`).
 
 The Last9 Codex doc's attribute keys are stale against this source revision:
 it says `type` for token usage where source uses `token_type`, `mode` for
@@ -140,6 +151,28 @@ util-genai handler (checked 2026-10-19; see
 [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md)). The default
 mode below now requires util-genai older than 1.0b0 without the opt-in.
 
+Check of 2026-12-25 (source review, not a wire capture): openai-v2 2.4b0 only
+imports with util-genai 1.1b0 or older. The tables below describe that pair.
+[util-genai 1.4b0](https://github.com/open-telemetry/opentelemetry-python-genai/blob/012ae263f09669f2e01f8a73040ca3cade30c87b/util/opentelemetry-util-genai/src/opentelemetry/util/genai/_instruments.py),
+which `opentelemetry-instrumentation-genai-openai` 1.4b0 requires, no longer
+creates `gen_ai.client.token.usage` and defines these instruments:
+
+- Durations (s): `gen_ai.client.inference.duration`,
+  `gen_ai.client.embeddings.duration`, `gen_ai.client.invoke_agent.duration`,
+  `gen_ai.client.operation.duration` (operations without their own metric),
+  `gen_ai.execute_tool.duration`, `gen_ai.retrieval.duration`,
+  `gen_ai.invoke_agent.duration`.
+- Token histograms: `gen_ai.client.inference.operation.input_tokens`,
+  `gen_ai.client.inference.operation.output_tokens`,
+  `gen_ai.client.embeddings.operation.input_tokens`.
+- Token counters: `gen_ai.client.inference.usage.` plus `input_tokens`,
+  `output_tokens`, `cache_read.input_tokens`, `cache_write.input_tokens` or
+  `reasoning.output_tokens`.
+- Streaming (s): `gen_ai.client.inference.time_to_first_chunk`,
+  `gen_ai.client.inference.time_per_output_chunk`.
+- Agent call counts: `gen_ai.invoke_agent.inference_calls`,
+  `gen_ai.invoke_agent.tool_calls`.
+
 ### Default mode (Source)
 
 The table records the semconv v1.30.0 spellings this mode pins to; the current
@@ -174,7 +207,9 @@ on error (operation.duration).
 ## Strands
 
 Verified from source (`strands-py/src/strands/telemetry/metrics_constants.py`,
-`metrics.py`, `event_loop.py`, `config.py`).
+`metrics.py`, `event_loop.py`, `config.py`; source review of `python/v1.71.0`,
+2026-12-25). Since 1.70.0, `OTEL_SDK_DISABLED=true` or
+`STRANDS_OTEL_DISABLED=true` turns these metrics off.
 
 | Metric | Type | Attributes/Dimensions |
 | --- | --- | --- |
@@ -211,14 +246,18 @@ recorded with no attributes; tool metrics carry `gen_ai.tool.name`.
 
 ## Cline
 
-Verified from source (clone HEAD `e7ed291` on `main`, plus the
-`legacy-extension` branch). **On `main` the classic metric-recording methods
-no longer exist**: only `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
+Call sites checked from source at tag `v4.1.30` (checked 2026-12-25) and on the
+`legacy-extension` branch (commit `776137024`). **At v4.1.30 the classic
+metric-recording methods no longer exist**: in the extension's telemetry
+service only `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
 `cline.grpc.response.size_bytes`, and `cline.migration.*` have live metric
-call sites. The turns/tokens/cost/cache/tools/api/workspace metrics are still
-defined in the `METRICS` const but have no recording call site on `main` —
-those signals now flow as OTel log events from the SDK core. Full attribute
-sets exist on the `legacy-extension` branch.
+call sites, and the SDK core adds `cline.compaction.cancelled.total`. The
+turns/tokens/cost/cache/tools/api/workspace metrics are still defined in the
+`METRICS` const but have no recording call site; token usage flows as OTel log
+events from the SDK core (see [docs/harnesses.md](harnesses.md#cline)). Full
+attribute sets exist on the `legacy-extension` branch. The attribute lists
+below date from the 2026-08-21 review and were not re-verified, except for the
+new compaction row. In the table, "main only" and "both" include v4.1.30.
 
 **Standard attributes merged into every metric** (`getStandardAttributes`):
 `extension_version`, `platform`, `platform_version`, `cline_type`, `os_type`,
@@ -253,37 +292,45 @@ sets exist on the `legacy-extension` branch.
 | `cline.workspace.active_roots` | gauge | `is_multi_root` | legacy only |
 | `cline.cache.write/read.tokens.per_event` | histogram | `ulid`, `provider`, `model` | legacy only |
 | `cline.migration.*` (10 metrics) | counter/histogram/gauge | `migration_type`="legacy_task_to_sdk_session", `outcome`, `reason` | main only |
+| `cline.compaction.cancelled.total` | counter | `mode`, `strategy` | main only |
 
 ## Cursor
 
 Verified from official docs (full attribute tables transcribed). All three
-metrics are monotonic delta Sums.
+metrics are monotonic Sums, delta by default; a destination can select
+cumulative.
 
 | Metric | Type | Attributes |
 | --- | --- | --- |
-| `cursor.token.usage` | Monotonic delta Sum, `{token}` | `cursor.token.type` (Always: input/output/cache_read/cache_creation), `cursor.model.name` (Optional, routed-intent collapsed), `cursor.api.status` (Optional: success/errored/aborted), `cursor.api.billable` (Optional bool) |
-| `cursor.tool.calls` | Monotonic delta Sum, `{call}`, value 1 | `cursor.tool.kind` (Always: builtin/mcp), `cursor.tool.name` (Always), `cursor.tool.status` (Always: success/failure/aborted), `cursor.mcp.server.name` (MCP only) |
-| `cursor.cost.usage` | Monotonic delta Sum, USD | `cursor.model.name` (Optional, same collapse rules) |
+| `cursor.token.usage` | Monotonic Sum, `{token}` | `cursor.token.type` (Always: input/output/cache_read/cache_creation), `cursor.model.name` (Optional, routed-intent collapsed), `cursor.api.status` (Optional: success/errored/aborted), `cursor.api.billable` (Optional bool) |
+| `cursor.tool.calls` | Monotonic Sum, `{call}`, value 1 | `cursor.tool.kind` (Always: builtin/mcp), `cursor.tool.name` (Always), `cursor.tool.status` (Always: success/failure/aborted), `cursor.mcp.server.name` (MCP only) |
+| `cursor.cost.usage` | Monotonic Sum, USD | `cursor.model.name` (Optional, same collapse rules), `cursor.api.status` (Optional), `cursor.api.billable` (Optional bool) |
 
 Resource attributes (not datapoint attrs): `service.name`="cursor",
 `service.version`, `cursor.team.id` (Always, int), `cursor.surface`
-(desktop/cli/cloud_agent/bugbot/grok_bot), `cursor.entrypoint`,
-`cursor.user.id`, `cursor.user.email`, `cursor.user.account_id`. No
+(desktop/cli/cloud_agent/bugbot/grok_bot/sdk/unspecified), `cursor.entrypoint`,
+`cursor.user.id`, `cursor.user.email`, `cursor.user.account_id`,
+`cursor.project.id`. No
 `cursor.session.id` attribute exists on metrics — metric datapoints carry no
 correlation IDs (no conversation, request, or usage event id); those appear
 on logs only. Per-conversation analysis uses the `cursor.api.request` logs,
-grouped on `cursor.conversation.id` (wire reference checked 2026-10-19;
-see [docs/harnesses/cursor.md](harnesses/cursor.md)).
+grouped on `cursor.conversation.id` (wire reference checked 2026-12-25; see [docs/harnesses/cursor.md](harnesses/cursor.md)).
 
 ## Hermes
 
-Verified from source (tarball of `main`): `agent/monitoring/gateway_health.py`,
-`gateway_health_export.py`, `cron_health.py`. The only OTel instrument creation
-in the tree is `meter.create_observable_gauge(...)`; all 16 metrics are
-observable gauges, no counters/histograms.
+Verified from source at
+[v1.1.1](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/monitoring/gateway_health_export.py) on 2026-12-25 (source
+review, not a wire capture): `agent/monitoring/gateway_health.py`,
+`gateway_health_export.py`, `cron_health.py`, `memory_health.py`. The only
+OTel instrument creation in the Hermes tree is
+`meter.create_observable_gauge(...)` under meter `hermes.gateway.health`; all
+20 metrics are observable gauges. They export only when
+`monitoring.gateway_health_export` and `monitoring.export.otlp` are enabled
+with an endpoint.
 
-**Base attribute set** (all gateway/platform metrics): `service.instance.id`
-(sha256 hashed), `service.version`, `hermes.supervision_mode`
+**Base attribute set** (gateway, platform, and memory metrics):
+`service.instance.id` (sha256 hashed), `service.version`,
+`hermes.supervision_mode`
 (systemd|s6|container|launchd|manual|unknown).
 
 | Metric | Type | Attributes |
@@ -304,14 +351,28 @@ observable gauges, no counters/histograms.
 | `hermes.cron.jobs.enabled` | gauge | none (`{}`) |
 | `hermes.cron.jobs.running` | gauge | none (`{}`) |
 | `hermes.cron.jobs.overdue` | gauge | none (`{}`) |
+| `hermes.cron.store.writable` | gauge | none (`{}`) |
+| `hermes.cron.store.skipped_runs` | gauge | none (`{}`) |
+| `hermes.gateway.previous_exit` | gauge | base + `hermes.previous_exit` (none/unclean/suspected_oom/oom_kill_host/watchdog/watchdog_memory_starved/oom_kill_cgroup/unknown; value always 1) |
+| `hermes.gateway.memory_pressure` | gauge | base + `hermes.memory_pressure` (ok/elevated/critical/unknown; value always 1) |
 
-Resource attributes (all 16 gauges): `service.name`="hermes-gateway",
+`hermes.platform.*` series exist only for platforms in the gateway's runtime
+status. The two cron age gauges are absent when the ticker has no timestamp.
+Every group is fail-open, so a gauge is absent when its source cannot be read.
+
+Resource attributes (all 20 gauges): `service.name`="hermes-gateway",
 `service.instance.id`, `telemetry.scope`="gateway_health", plus
 config-supplied allowlisted keys (`service.namespace`, `service.version`,
 `deployment.environment.name`, `cloud.provider`, `cloud.platform`,
-`cloud.region`). The `profile` value enters `_base_attrs` but is deliberately
-not exported. The `hermes_cli/observability/shared_metrics.py` counters are
-SQLite-backed JSON packages, not OTel instruments.
+`cloud.region`). The profile name is not exported. The
+`hermes_cli/observability/` shared metrics are a separate, non-OTel usage
+package.
+
+The bundled NeMo Relay exporter is a second metrics source. It exports metric
+marks, plus a `gen_ai.client.operation.time_to_first_chunk` histogram for
+streamed model calls with a known provider
+([otel_metrics.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel_metrics.rs)). See
+[docs/harnesses.md](harnesses.md#hermes) for how to enable it.
 
 ## Pi
 
@@ -348,20 +409,21 @@ same 8 instruments with only `tool.name` on the tool metrics.
 ## OpenCode plugin
 
 Verified from source (`@devtheops/opencode-plugin-otel`, `src/otel.ts` +
-handler files; v2.0.1, checked 2026-10-19). This is the extension path;
+handler files; v2.1.0, checked 2026-12-25). Plugin 2.x targets OpenCode 2 only
+(the OpenCode 1 plugin is on the `v1` branch). This is the extension path;
 native OpenCode OTel registers only OTLP trace and log exporters — no native
-metrics (see [docs/harnesses/opencode.md](harnesses/opencode.md)). v2 no
-longer emits `opencode.lines_of_code.count`/`.total`.
+metrics (see [docs/harnesses/opencode.md](harnesses/opencode.md)). Plugin 2.x
+does not emit `opencode.lines_of_code.count`/`.total`.
 
 **Common attributes on every metric point** (`ctx.commonAttrs`): `project.id`
-(always) + every user-configured `OPENCODE_SPAN_ATTRIBUTES` `key=value` pair.
+(absent when the plugin cannot resolve the session's project) + every user-configured `OPENCODE_SPAN_ATTRIBUTES` `key=value` pair.
 Every metric also carries `session.id`. Metric prefix `opencode.` is
 configurable via `OPENCODE_METRIC_PREFIX`.
 
 | Metric | Type | Attributes |
 | --- | --- | --- |
 | `opencode.session.count` | Counter | `session.id`, `is_subagent` (bool) |
-| `opencode.token.usage` | Counter | `session.id`, `model`, `agent`, `type` ∈ {input, output, reasoning, cacheRead, cacheCreation} |
+| `opencode.token.usage` | Counter | `session.id`, `model`, `agent`, `type` ∈ {input, output, reasoning, cacheRead, cacheCreation} (no `reasoning` when `OPENCODE_COMBINE_REASONING_TOKENS` folds it into `output`) |
 | `opencode.cost.usage` | Counter | `session.id`, `model`, `agent` |
 | `opencode.commit.count` | Counter | `session.id` |
 | `opencode.tool.duration` | Histogram | `session.id`, `tool_name`, `success` (bool) |
@@ -372,7 +434,7 @@ configurable via `OPENCODE_METRIC_PREFIX`.
 | `opencode.session.cost.total` | Histogram (var named `sessionCostGauge` but is a Histogram) | `session.id` |
 | `opencode.model.usage` | Counter | `session.id`, `model`, `provider`, `agent` |
 | `opencode.retry.count` | Counter | `session.id` |
-| `opencode.subtask.count` | Counter | `session.id`, `agent`, `agent.type`="subagent" |
+| `opencode.subtask.count` | Counter | `session.id`, `agent.type`="subagent" |
 
 ## No OTel metrics
 
@@ -400,13 +462,14 @@ layer).
 - **Cursor**: `cursor.team.id` is a resource attribute, not a datapoint
   attribute, and no `cursor.session.id` exists on metrics. The resource list
   also carries `cursor.user.email` and `cursor.user.account_id`, and
-  `cursor.surface` includes the `grok_bot` surface (checked 2026-10-19).
+  `cursor.surface` includes the `grok_bot` and `sdk` surfaces (checked
+  2026-12-25).
 - **OpenCode plugin**: the `@devtheops` plugin's older catalog lists
-  `opencode.lines_of_code.*`; v2.0.1 no longer emits them (checked
-  2026-10-19).
+  `opencode.lines_of_code.*`; 2.x does not emit them (v2.1.0, checked
+  2026-12-25).
 - **Cline**: the npm/GitHub README catalog implies the turns/tokens/cost/
   cache/tools/api/workspace metrics record on `main`; the source deletes
-  those call sites and emits the data as log events instead.
+  those call sites (v4.1.30, checked 2026-12-25).
 
 ## Sources
 
@@ -415,22 +478,27 @@ layer).
   behavior re-verified at `rust-v0.163.0` (commit `83086188`) with
   openai/codex#52278 and the
   [0.163.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.163.0)
-  — checked 2026-10-19
+  — checked 2026-10-19; instrument names re-checked at `rust-v0.180.0`
+  (commit `cc8ab2ea`) — checked 2026-12-25
 - Claude Code monitoring: https://code.claude.com/docs/en/monitoring-usage
   (eight-counter catalog — checked 2026-10-19)
 - openai-v2 instrumentation:
   https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2
 - util-genai:
-  https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/util/opentelemetry-util-genai
+  https://github.com/open-telemetry/opentelemetry-python-genai/tree/main/util/opentelemetry-util-genai
 - GenAI semconv metrics: https://github.com/open-telemetry/semantic-conventions-genai
-- Strands metrics: https://strandsagents.com/docs/user-guide/observability-evaluation/metrics/
-  and https://github.com/strands-agents/sdk-python (strands-py/src/strands/telemetry/)
-- Cline telemetry source: https://github.com/cline/cline/blob/main/src/services/telemetry
-- Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
+- Strands metrics: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/metrics/
+  and https://github.com/strands-agents/harness-sdk/tree/python/v1.71.0/strands-py/src/strands/telemetry
+- Cline telemetry source, v4.1.30:
+  https://github.com/cline/cline/tree/v4.1.30/sdk/packages/core/src/services/telemetry
+  and https://github.com/cline/cline/tree/v4.1.30/apps/vscode/src/services/telemetry
+- Cursor OTel Wire Reference: https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire
   (resource attributes — checked 2026-10-19)
-- Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)
+- Hermes Agent v1.1.1: https://github.com/NousResearch/hermes-agent/tree/v1.1.1
+  (agent/monitoring/); NeMo Relay 1.0.0:
+  https://github.com/NVIDIA/NeMo-Relay/tree/1.0.0 — checked 2026-12-25
 - Pi extension: https://github.com/mprokopov/pi-otel-telemetry
-- OpenCode plugin: https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.0.1/README.md
+- OpenCode plugin: https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.1.0/README.md
   (v2.0.1 — checked 2026-10-19)
 - Kilo CLI: https://kilo.ai/docs/code-with-ai/platforms/cli
 - OpenHands metrics: https://docs.openhands.dev/sdk/guides/metrics

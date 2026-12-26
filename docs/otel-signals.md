@@ -34,16 +34,16 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | --- | --- | --- | --- | --- |
 | **Claude Code** | native (beta, `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`) | native (`OTEL_LOGS_EXPORTER`) | native (8 counters) | traces |
 | **Codex** | native, opt-in (`otel.trace_exporter`, 0.163.0) | native (`codex.*` events) | native (counters + histograms) | logs (synthesizes traces) and traces (native edge) |
-| **Cursor** | none native (hook tooling only) | native (Enterprise beta) | native (Enterprise beta, 3 delta sums) | logs (synthesizes traces) |
-| **GitHub Copilot** (CLI + VS Code Chat) | native | VS Code Chat only, as unbadged "events"; CLI: none | native (both surfaces) | traces (GenAI edge) |
-| **OpenCode** | native since v1.4.5 (2026-04-15) | native (Effect logs) | none native (plugins only) | traces |
+| **Cursor** | none native (hook tooling only) | native (Enterprise plan) | native (Enterprise plan, 3 sums, delta by default) | logs (synthesizes traces) |
+| **GitHub Copilot** (runtime + VS Code Local harness) | native | VS Code Local harness only; runtime: none | native (both) | traces (GenAI edge; runtime only) |
+| **OpenCode** | native since v1.4.5 (2026-04-15); 2.x emits different spans (`effect` scope), not claimed | native (Effect logs) | none native (plugins only) | traces (1.x only) |
 | **Pi** | via extension only (no built-in exporter) | via extension only — one of six surveyed | via extension only | traces (`@amaster.ai/pi-telemetry` only) |
 | **OpenHands** | native (via Laminar SDK) | none | none exported (in-process only) | traces |
-| **Cline** | none ("distributed tracing not yet implemented") | native | native, degraded on `main` (see below) | not supported |
+| **Cline** | none ("distributed tracing not yet implemented") | native | native, reduced set (see below) | not supported |
 | **Kilo** | native (no token or model data; needs product telemetry on) | native | none | not supported |
-| **Hermes** | native, gateway-health scope only | native, same scope limit | native, same scope limit (16 gauges) | not supported |
+| **Hermes** | native, opt-in (gateway health; agent spans via bundled NeMo Relay) | native, opt-in (gateway diagnostics; Relay marks) | native, opt-in (20 health gauges; Relay metrics) | not supported |
 | **Strands Agents SDK** | native | none | native | traces (GenAI edge) |
-| **openai-v2 / util-genai** | native | opt-in content-capture log-event mode | native (GenAI-semconv histograms) | traces (GenAI edge) |
+| **openai-v2 / util-genai** | native | inference log events (opt-in in util-genai 1.1b0; on with an enabled logger in 1.4b0) | native (GenAI-semconv histograms) | traces (GenAI edge) |
 | **Antigravity CLI (`agy`)** | via `Stop` hook only (no built-in exporter) | none | none | traces (GenAI edge, `antigravity.otel`) |
 
 There is no metrics connector edge: metrics pass through any pipeline
@@ -86,27 +86,22 @@ signals. Each has its own enable switch and its own exporter."
 
 ## GitHub Copilot
 
-CLI and VS Code Chat diverge on logs. Sources: the
-[Copilot CLI reference's OpenTelemetry section](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#opentelemetry-monitoring)
-and [VS Code's agent monitoring guide](https://code.visualstudio.com/docs/agents/guides/monitoring-agents).
+The Copilot runtime (CLI, GitHub Copilot app, VS Code Agent Host and
+extension-hosted sessions) and VS Code's deprecated Local harness are different
+emitters. Sources: GitHub's
+[OpenTelemetry reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference)
+and [VS Code's agent monitoring guide](https://code.visualstudio.com/docs/agents/guides/monitoring-agents)
+(reviewed 2026-12-25).
 
-- **Traces**: native on both, `github.copilot` scope
-  (`invoke_agent`/`chat`/`execute_tool`) — already covered in
-  [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md).
-- **Logs**: Copilot CLI's docs explicitly scope OTel export to "traces and
-  metrics" only; it has span events (`github.copilot.hook.start`,
-  `exception`) but no standalone OTLP logs signal. VS Code Copilot Chat's
-  docs describe a third signal, "events" (`gen_ai.client.inference.operation.details`,
-  `copilot_chat.session.start`, …) — the OTel spec implements Events on top
-  of the Logs API, but GitHub's docs never call this "logs" or mention
-  `OTEL_LOGS_EXPORTER`, so treat it as logs-shaped rather than confirmed
-  logs.
-- **Metrics**: native on both. Copilot CLI documents GenAI-convention
-  histograms (`gen_ai.client.operation.duration`, `gen_ai.client.token.usage`)
-  plus vendor counters (`github.copilot.tool.call.count`,
-  `github.copilot.code.lines_added`). VS Code Chat documents a full
-  counter/histogram table under the same GenAI conventions plus
-  `copilot_chat.*` extension metrics.
+- **Traces**: native on both. The runtime uses the `github.copilot` scope; the
+  Local harness uses its service name (`copilot-chat`), which the connector does
+  not claim. See [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#githubcopilot).
+- **Logs**: the runtime exports traces and metrics only. The Local harness also
+  exports "events" as OTel log records.
+- **Metrics**: native on both. The runtime documents `gen_ai.client.inference.*`,
+  `gen_ai.invoke_agent.*` and `github.copilot.*` instruments; the Local harness
+  documents `gen_ai.client.operation.duration`, `gen_ai.client.token.usage` and
+  `copilot_chat.*` instruments.
 - **Not OTel**: GitHub's org-level Copilot usage/activity REST and CSV APIs
   (e.g. `last_activity_at`, activity reports —
   [metrics-data docs](https://docs.github.com/en/copilot/reference/metrics-data))
@@ -120,7 +115,9 @@ Pi itself has no built-in OTel exporter. Its own repository ships a
 vendor-neutral span contract with "no exporter, global current-span state,
 or dependency on a telemetry backend" — nothing reaches an OTLP endpoint
 without a third-party npm extension, and each extension picked its own
-subset of signals to support. Surveyed (all checked 2026-10-19; full detail
+subset of signals to support. Surveyed (rows checked 2026-10-19; on
+2026-12-25 `@amaster.ai/pi-telemetry` 0.1.49 was still traces-only and the
+other extensions had no newer npm release or repository `HEAD`; full detail
 in [docs/harnesses/pi.md](harnesses/pi.md)):
 
 | Extension | Traces | Logs | Metrics |
@@ -132,14 +129,15 @@ in [docs/harnesses/pi.md](harnesses/pi.md)):
 | `maxmalkin/pi-OTEL` | yes | no | yes (counters `gen_ai.client.token.usage`, `gen_ai.client.cost`, `pi.tool.calls`, `pi.session.compactions`, `pi.provider.retries`, `pi.turn.cancellations`; histograms `gen_ai.client.operation.duration`, `pi.tool.duration`) |
 | `devkade/pi-opentelemetry` | yes (`src/trace/provider.ts` builds an `OTLPTraceExporter`) | no | yes, confirmed at source level (`src/metrics/collector.ts`/`provider.ts`: a real `MeterProvider` + `OTLPMetricExporter` defining `pi.session.count`, `pi.turn.count`, `pi.tool_call.count`, `pi.tool_result.count`, `pi.prompt.count`, `pi.token.usage`, `pi.cost.usage`, `pi.session.duration`, `pi.turn.duration`, `pi.tool.duration`) |
 
-`pi-otel` (NikiforovAll) and `senad-d/ObservMe` (below) are the only
+`pi-otel` (NikiforovAll) and `@senad-d/observme` (below) are the only
 surveyed extensions with a genuine OTLP logs signal; source:
 https://nikiforovall.blog/pi-otel/configuration. The connector claims spans
 from a different extension (`@amaster.ai/pi-telemetry`), so neither logs
 signal is part of the connector's Pi support today.
 
 Bonus find outside the six extensions `docs/harnesses.md` catalogues:
-**`senad-d/ObservMe`** emits genuine OTLP logs (a dedicated "Logs" section
+**`@senad-d/observme`** (npm; its GitHub repository no longer resolves,
+checked 2026-12-25) emits genuine OTLP logs (a dedicated "Logs" section
 with `event.name` values like `session.started`, `llm.request.completed`)
 alongside traces and metrics — with `pi-otel`'s opt-in logs and metrics, it
 is one of two surveyed extensions covering all three signals. Not yet
@@ -149,13 +147,14 @@ extending Pi coverage.
 ## Strands Agents SDK
 
 **No OTel logs.** The
-[official Logs docs](https://strandsagents.com/docs/user-guide/observability-evaluation/logs/)
-state plainly that "Strands SDK uses Python's standard `logging` module"
+[official Logs docs](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/)
+(checked 2026-12-25) state that the Python SDK "uses the standard `logging` module"
 (the TypeScript SDK likewise uses a plain console/Pino-compatible `Logger`
 interface) — no `LoggerProvider`, no OTel Logs API, no OTLP log exporter.
-`StrandsTelemetry` (`strands/telemetry/config.py` in `strands-agents/sdk-python`)
-exposes only `setup_console_exporter()`/`setup_otlp_exporter()` (spans) and
-`setup_meter()` (metrics); there is no `setup_logs_exporter()`. Prompt and
+`StrandsTelemetry` (`strands/telemetry/config.py` in
+`strands-agents/harness-sdk`, checked at `python/v1.71.0`) exposes only
+`setup_console_exporter()`/`setup_otlp_exporter()`/`setup_baggage_processor()`
+(spans) and `setup_meter()` (metrics); there is no `setup_logs_exporter()`. Prompt and
 completion content rides span events (`gen_ai.user.message`,
 `gen_ai.assistant.message`, `gen_ai.tool.message`) or an opt-in span
 attribute mode, never a standalone logs signal. Traces and metrics are
@@ -163,17 +162,24 @@ native and already catalogued in
 [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md) and
 [docs/metrics.md](metrics.md).
 
-## Cline and Hermes (unchanged, restated for completeness)
+## Cline and Hermes
 
-- **Cline**: metrics are native but degraded on the `main` branch — the
-  classic turns/tokens/cost/cache/tools/api/workspace instruments have no
-  recording call site there and now flow as OTel log events instead; the
-  full instrument set survives only on the `legacy-extension` branch. See
+- **Cline**: metrics are native but reduced at v4.1.30 — the classic
+  turns/tokens/cost/cache/tools/api/workspace instruments have no recording
+  call site; token usage flows as OTel log events instead, and the full
+  instrument set survives only on the `legacy-extension` branch. A traces
+  exporter option exists, but no Cline code starts a span. The
+  `CLINE_OTEL_*` env vars do not configure the SDK core that emits token usage
+  (source review, checked 2026-12-25). See
+  [docs/harnesses.md](harnesses.md#cline) and
   [docs/metrics.md](metrics.md#cline).
-- **Hermes**: all three signals are native, but scoped entirely to gateway
-  health/diagnostics (`hermes.gateway_health`, `hermes.gateway_diagnostic`,
-  `hermes.cron_execution`, gauges, and their logs) — none carry agent,
-  session, tool, or token data. See [docs/harnesses.md](harnesses.md#hermes).
+- **Hermes**: all three signals are native and opt-in, from two paths. Gateway
+  monitoring emits `hermes.gateway_health` and `hermes.cron_execution` spans,
+  gateway diagnostic logs, and gauges, with no agent, session, tool, or token
+  data. The bundled NeMo Relay library (Python 3.14 on supported platforms)
+  exports agent, model, and tool spans with token usage, plus its own logs and
+  metrics. A source and docs review of v1.1.1 on 2026-12-25, not a wire
+  capture. See [docs/harnesses.md](harnesses.md#hermes).
 
 ## Antigravity CLI (`agy`)
 
@@ -196,7 +202,7 @@ that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
 
 - Claude Code monitoring: https://code.claude.com/docs/en/monitoring-usage
 - Claude Code Agent SDK observability: https://code.claude.com/docs/en/agent-sdk/observability
-- GitHub Copilot CLI OpenTelemetry: https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#opentelemetry-monitoring
+- GitHub Copilot OpenTelemetry reference: https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference
 - VS Code Copilot Chat monitoring: https://code.visualstudio.com/docs/agents/guides/monitoring-agents
 - GitHub Copilot usage/activity APIs (non-OTel): https://docs.github.com/en/copilot/reference/metrics-data
 - Claude Code monitoring metrics (eight counters, checked 2026-10-19):
@@ -228,5 +234,5 @@ that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
   https://github.com/anomalyco/opencode/releases/tag/v1.4.5 and
   https://github.com/anomalyco/opencode/pull/22526
 - Pi findings above (checked 2026-10-19): [docs/harnesses/pi.md](harnesses/pi.md)
-- Strands logs docs: https://strandsagents.com/docs/user-guide/observability-evaluation/logs/
-- Strands SDK source: https://github.com/strands-agents/sdk-python (`strands/telemetry/config.py`, `tracer.py`)
+- Strands logs docs: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/
+- Strands SDK source: https://github.com/strands-agents/harness-sdk/tree/python/v1.71.0/strands-py/src/strands/telemetry (`config.py`, `tracer.py`; source review 2026-12-25)
