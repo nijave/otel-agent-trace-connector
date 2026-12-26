@@ -177,8 +177,9 @@ native and already catalogued in
 
 ## Antigravity CLI (`agy`)
 
-Antigravity CLI (`agy` 1.5.19) has **no built-in OTel exporter** for traces,
-logs, or metrics. The repository ships a zero-dependency Python 3 `Stop`-hook
+Antigravity CLI (`agy` 1.6.4) documents **no built-in OTel exporter** for
+traces, logs, or metrics (docs review 2026-12-25, not a wire capture). The
+repository ships a zero-dependency Python 3 `Stop`-hook
 exporter ([`examples/antigravity-hook/agy_otel_hook.py`](../examples/antigravity-hook/agy_otel_hook.py))
 that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
 `GENERIC`) and posts GenAI-semconv traces over OTLP/HTTP JSON under scope
@@ -187,9 +188,10 @@ that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
 
 ## Sources
 
-- Antigravity CLI (`agy`) 1.5.19: no built-in OTLP exporter; traces exported via
-  the reference `Stop` hook in `examples/antigravity-hook/agy_otel_hook.py`
-  reading `transcript.jsonl` (checked 2026-11-28; see
+- Antigravity CLI (`agy`) 1.6.4: no documented built-in OTLP exporter (docs and
+  changelog review 2026-12-25); traces exported via the reference `Stop` hook in
+  `examples/antigravity-hook/agy_otel_hook.py` reading `transcript.jsonl` (wire
+  inspected on 1.5.19, 2026-11-28; see
   [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#antigravityotel))
 
 - Claude Code monitoring: https://code.claude.com/docs/en/monitoring-usage

@@ -22,7 +22,8 @@ Connector support for all four emitter families: traces edge (see
 [docs/otel-signals.md](../otel-signals.md)). Last verified: Traces, Logs and
 Metrics 2026-10-19 (Copilot CLI 1.0.100, strands-agents 1.61.1,
 opentelemetry-instrumentation-openai-v2 2.4b0 with opentelemetry-util-genai
-1.1b0; `agy` 1.5.19 verified 2026-11-28; see Sources).
+1.1b0; `agy` 1.5.19 wire inspection 2026-11-28, `agy` 1.6.4 docs-only review
+2026-12-25; see Sources).
 
 ## Traces
 
@@ -231,7 +232,7 @@ Scope `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py
 wired on `agy`'s synchronous `Stop` hook in `~/.gemini/config/hooks.json`).
 Headline caveats:
 
-- **Hook-based, not native OTel:** Antigravity CLI (`agy` 1.5.19) has no
+- **Hook-based, not native OTel:** Antigravity CLI (`agy` 1.6.4) documents no
   built-in OTLP exporter. The hook reads unread entries from `transcript.jsonl`
   (`transcriptPath`) on `Stop`; a hard kill (`SIGKILL`) skips `Stop` until a
   later `Stop` fires for that conversation.
@@ -241,6 +242,13 @@ Headline caveats:
   another `Stop` hook returns `"continue"`, the continuation exports as a
   separate `invoke_agent` trace (token sums stay accurate; root counts
   increment).
+- **Undocumented transcript schema:** the official hooks reference documents
+  the `transcriptPath` file location, not the fields of its steps. The
+  transcript statements below come from the 1.5.19 inspection; they were not
+  re-checked on 1.6.4.
+- **Input tokens exclude cache reads:** the hook copies `input_tokens` as is,
+  but the GenAI semantic conventions say `gen_ai.usage.input_tokens` should
+  include cached tokens.
 - **1-second timestamp resolution & missing upstream fields:** `transcript.jsonl`
   records `created_at` at 1-second granularity and carries no cost, TTFT,
   cache-write tokens, reasoning-token split, or tool call IDs.
@@ -418,3 +426,9 @@ metrics for any emitter.
   `transcript.jsonl` wire inspection (verified 2026-11-28), and reference `Stop`
   hook `examples/antigravity-hook/agy_otel_hook.py` (committed synthetic
   fixtures `internal/genai/testdata/antigravity-{raw,canonical}.otlp.json`)
+- Antigravity CLI 1.6.4 docs and changelog review, no wire capture (2026-12-25):
+  https://github.com/google-antigravity/antigravity-cli/blob/1.6.4/CHANGELOG.md,
+  and the unversioned pages https://antigravity.google/docs/hooks/,
+  https://antigravity.google/docs/cli/reference/, and
+  https://antigravity.google/docs/cli/headless/. OTLP export request, open on
+  that date: https://github.com/google-antigravity/antigravity-cli/issues/366
