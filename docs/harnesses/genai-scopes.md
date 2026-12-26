@@ -245,9 +245,8 @@ Headline caveats:
   `vscode.agent_host.session` anchor if it carries no `gen_ai.operation.name`
   (not checked).
 - **`github.copilot.cost` is not money.** GitHub documents it as a per-request
-  model multiplier used for billing. The edge still copies it to
-  `coding_agent.usage.cost`, so do not read Copilot values of that key as US
-  dollars.
+  model multiplier used for billing, so the edge drops it and Copilot spans
+  carry no `coding_agent.usage.cost`.
 
 Wire drift: the pinned capture is a Copilot CLI 1.0.100 BYOK run against an
 OpenAI-compatible provider. Against the 1.0.80 capture it stopped stamping
@@ -287,8 +286,7 @@ Statuses marked "pinned capture" describe 1.0.100.
 | `gen_ai.tool.call.id` / `gen_ai.tool.name` / `gen_ai.tool.type` | execute_tool | same | kept |
 | `gen_ai.tool.description` | execute_tool | — | dropped |
 | `server.address` / `server.port` | chat, invoke_agent | same | kept (absent on subagent `invoke_agent` spans) |
-| `github.copilot.cost` | chat | `coding_agent.usage.cost` | mapped (double billing multiplier, **not US dollars**, despite the canonical key; the pinned 1.0.100 BYOK capture reports `0`; absent when the span carries no double-typed value) |
-| `github.copilot.cost` | invoke_agent | — | dropped (invocation-level copy) |
+| `github.copilot.cost` | chat, invoke_agent | — | dropped (a per-request model billing multiplier, not a dollar cost) |
 | `github.copilot.nano_aiu` | chat, invoke_agent | — | dropped |
 | `github.copilot.turn_id` / `interaction_id` | chat | — | dropped |
 | `github.copilot.server_duration` | chat | — | dropped |
@@ -357,7 +355,7 @@ Across all five scopes there is no raw source for:
 | `gen_ai.usage.cache_write.input_tokens` | openai_v2, antigravity.otel | not provided (util-genai ≥1.2b0 emits `cache_write` directly; util-genai 1.1b0 can emit the pre-rename `cache_creation` spelling, which maps; Copilot emits the canonical key; Strands provides the underscore variant; the pinned Copilot capture carries none) |
 | `gen_ai.usage.reasoning.output_tokens` | openai_v2, strands, antigravity.otel | not provided (Copilot provides it — directly, or via the legacy `reasoning_tokens` spelling this edge maps; util-genai can when the instrumentation sets it) |
 | `gen_ai.response.time_to_first_chunk` | openai_v2, antigravity.otel | not provided (openai-v2 2.4b0 records no TTFT; `agy` transcripts carry no TTFT); util-genai provides it through its shared stream wrappers; Strands provides it via the mapped legacy server key; the Copilot runtime provides it directly (seconds, double) |
-| `coding_agent.usage.cost` | openai_v2, util-genai, strands, antigravity.otel | not provided (the edge fills it from Copilot's billing multiplier, which is not a dollar cost) |
+| `coding_agent.usage.cost` | all five | not provided (Copilot's `github.copilot.cost` is a billing multiplier, not a dollar cost) |
 | `coding_agent.request.attempt` | all five | not provided (no emitter carries a per-request attempt or retry count) |
 | `coding_agent.agent.parent_id` | all five | not provided (Copilot's `gen_ai.agent.id` names the agent; no emitter names a parent) |
 

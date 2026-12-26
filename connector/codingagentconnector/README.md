@@ -44,10 +44,9 @@ trace vocabulary. It exposes two edges under a single component type,
 - **GitHub Copilot (traces → traces):** claims instrumentation scope
   `github.copilot` through the shared GenAI-semconv edge; spans rename via
   the standard operation table, and capture-gated content never reaches
-  output. Per-request `github.copilot.cost` maps to `coding_agent.usage.cost`
-  on chat spans (GitHub documents that value as a billing multiplier, not a
-  dollar cost). Other vendor attributes drop under the closed canonical
-  vocabulary.
+  output. Vendor attributes drop under the closed canonical vocabulary,
+  including `github.copilot.cost`, a billing multiplier and not a dollar
+  cost.
 - **Antigravity CLI (traces → traces):** claims instrumentation scope
   `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py`)
   through the shared GenAI-semconv edge; spans rename via the standard
@@ -118,9 +117,9 @@ OTel Error status; no vendor success boolean is emitted.
 
 Codex `provider_name` is an operator-authored display label and drops;
 `gen_ai.provider.name=openai` describes the wire protocol. Cursor billing
-flags and vendor resource detail drop. Copilot's per-chat
-`github.copilot.cost` maps to `coding_agent.usage.cost`; other
-`github.copilot.*` attributes drop.
+flags and vendor resource detail drop. `github.copilot.*` attributes drop;
+`github.copilot.cost` is a billing multiplier, so Copilot spans carry no
+`coding_agent.usage.cost`.
 
 Span events are removed whole when they are known content events. Surviving
 operational events keep only canonical attributes. Turn bookkeeping,
