@@ -20,6 +20,31 @@ Last verified: 2026-10-19 for all three signals (Claude Code 2.1.304); the
 traces matrix and the logs mapping re-verified against a live Claude Code
 2.1.319 deployment on 2026-11-07/08 (see Sources).
 
+Source and docs review on 2026-12-25 against Claude Code 2.1.358. This was not
+a wire capture. It found wire changes after 2.1.319, listed below. Where the
+changelog and the monitoring docs page disagree, this file says so.
+
+## Changes since 2.1.319
+
+Version numbers are entries in the
+[changelog at v2.1.358](https://github.com/anthropics/claude-code/blob/v2.1.358/CHANGELOG.md).
+
+| Version | Change | Effect on the connector |
+| --- | --- | --- |
+| 2.1.310 | `api_request` / `api_error` events carry `agent_id` and `parent_agent_id` for subagents ([monitoring docs](https://code.claude.com/docs/en/monitoring-usage#available-metrics-and-events)) | the logs edge maps `agent_id` but not `parent_agent_id` |
+| 2.1.331 | `claude_code.llm_request` spans add `gen_ai.usage.*`, `gen_ai.response.model`, and `gen_ai.operation.name`; native `gen_ai.usage.input_tokens` includes prompt-cache tokens | the edge overwrites native input tokens with the cache-exclusive `input_tokens`; `gen_ai.response.model` passes through |
+| 2.1.346 | spans add `error.type`, request settings, and tool names; failed turns have error status | `error.type` drops; request settings in the canonical vocabulary pass through; span status is preserved |
+| 2.1.347 | on `llm_request`, `gen_ai.response.id` is the message ID, absent on failed requests; `gen_ai.request.model` drops the `[1m]` tag | the traces and logs chat sources no longer agree on `gen_ai.response.id` |
+| 2.1.349 | each API attempt has its own `api_request` event, with new `request_status`; cancelled, failed, and background requests are logged; `llm_request` token counts sum the attempts | under `chat_source: logs`, one request can give more than one chat span, and background checks can become chat spans |
+
+The monitoring docs page (unversioned, fetched 2026-12-25) still says Claude
+Code sets no `gen_ai.usage.*` attributes and that `gen_ai.response.id` equals
+`request_id`. That conflicts with the 2.1.331 and 2.1.347 changelog entries.
+Only a capture can settle it. The 2.1.345 entry also adds `canonical_model`,
+cost, and context window size to OpenTelemetry without naming the signal; the
+docs span tables list no cost attribute, so this review did not verify whether
+traces now carry cost.
+
 ## Traces
 
 ### Native support
@@ -35,13 +60,18 @@ detailed beta tracing (`ENABLE_BETA_TRACING_DETAILED=1` plus
 ([monitoring docs, Traces (beta)](https://code.claude.com/docs/en/monitoring-usage#traces-beta),
 checked 2026-10-19).
 
+Per the same page (fetched 2026-12-25), `llm_request`, `tool.execution`, and
+`hook` spans set status `ERROR` on failure. The page says other spans stay
+`UNSET`; the 2.1.346 changelog entry says failed turns have error status.
+
 ### Connector mapping
 
 The connector claims groups containing those spans, renames the three
 top-level span types, remaps their vendor attributes onto the canonical
 vocabulary, strips every attribute outside that vocabulary, and filters
 resource attributes down to the canonical resource vocabulary (service
-identity keys, `host.name` under `capture_identity`, and
+identity keys, `host.name` under `capture_identity` (absent unless the client
+sets `OTEL_RESOURCE_INCLUDE_HOST=1`, 2.1.326+, or declares it itself), and
 `vcs.repository.name` regardless of `capture_identity`). Spans in a
 claimed group whose names lack the `claude_code.` prefix (sibling
 instrumentation scopes swept in by the group claim) drop from canonical
@@ -96,7 +126,7 @@ raw key that would map there).
 
 | Raw key | Span type | Canonical key | Status |
 |---|---|---|---|
-| `input_tokens` | llm_request | `gen_ai.usage.input_tokens` | mapped (each counter only when the native span carries it; a usage-less llm_request still emits its chat span) |
+| `input_tokens` | llm_request | `gen_ai.usage.input_tokens` | mapped (absent when the span carries neither `input_tokens` nor a native `gen_ai.usage.input_tokens`; `input_tokens` excludes cache tokens and overwrites the cache-inclusive native value of 2.1.331+, which survives only without `input_tokens`) |
 | `output_tokens` | llm_request | `gen_ai.usage.output_tokens` | mapped (same condition) |
 | `cache_read_tokens` | llm_request | `gen_ai.usage.cache_read.input_tokens` | mapped (same condition; the wire reports zero as `0`, not by omission) |
 | `cache_creation_tokens` | llm_request | `gen_ai.usage.cache_write.input_tokens` | mapped (same condition) |
@@ -107,7 +137,10 @@ raw key that would map there).
 | `model` | llm_request | `gen_ai.request.model` | mapped (fallback when the canonical key is absent; with neither, the span keeps the bare `chat` name and no key) |
 | `gen_ai.request.model` | llm_request | `gen_ai.request.model` | kept (already canonical; Claude Code emits it with the same value as `model`, and it wins over the `model` fallback) |
 | `gen_ai.response.finish_reasons` | llm_request | `gen_ai.response.finish_reasons` | kept (already canonical) |
-| `gen_ai.response.id` | llm_request | `gen_ai.response.id` | kept (already canonical; the API request id, present on the 2.1.319 wire and equal to the span's `request_id`) |
+| `gen_ai.response.id` | llm_request | `gen_ai.response.id` | kept (already canonical; absent when the span carries none. 2.1.319 wire: equal to `request_id`. From 2.1.347: the message ID, absent on failed requests, per the changelog) |
+| `gen_ai.response.model` | llm_request | `gen_ai.response.model` | kept (already canonical; absent before 2.1.331; presence conditions after that are unverified) |
+| `gen_ai.request.max_tokens`, `gen_ai.request.stream`, `server.address`, `server.port` | llm_request | same key | kept if the span carries them (absent otherwise; the 2.1.346 changelog entry says only "request settings", and the key names were not verified on a span) |
+| `gen_ai.request.temperature`, `gen_ai.request.top_p`, `error.type`, `refusal_category` | llm_request | — | dropped (not in the canonical vocabulary) |
 | `gen_ai.conversation.id` | llm_request | `gen_ai.conversation.id` | kept (already canonical; absent when the native span carries none — the edge never derives one for chat spans, so a batch without the interaction root keeps exactly what the wire sent) |
 | `gen_ai.provider.name` | llm_request | `gen_ai.provider.name` | kept (already canonical; the connector always writes `anthropic`) |
 | `query_source_safe` | llm_request | — | dropped |
@@ -117,7 +150,7 @@ raw key that would map there).
 | `attempt` | llm_request | `coding_agent.request.attempt` | mapped (int, double, or numeric-string on the wire; absent when the native span carries no `attempt`, and unparsable values stay absent rather than erroring) |
 | `success` | llm_request | — | dropped |
 | `query_source`, `workflow.run_id`, `workflow.name` | llm_request | — | dropped (documented upstream; absent in the 2.1.304 capture) |
-| `request_id` | llm_request | — | dropped (present on the 2.1.319 wire; the canonical response id comes from `gen_ai.response.id`, which carries the same value) |
+| `request_id` | llm_request | — | dropped (present on the 2.1.319 wire; on that wire `gen_ai.response.id` carried the same value, which the 2.1.347 changelog entry ends) |
 | `client_request_id`, `status_code`, `error`, `error_class`, `response.has_tool_call` | llm_request | — | dropped (documented upstream; absent in the 2.1.304 capture) |
 | `gen_ai.system` | llm_request | — | dropped (`gen_ai.provider.name` is connector-derived, not remapped) |
 | `session.id`, `user.id`, `terminal.type`, `span.type` | llm_request | — | dropped |
@@ -136,7 +169,7 @@ raw key that would map there).
 | `gen_ai.tool.call.id` | tool / tool.execution | `gen_ai.tool.call.id` | kept (already canonical) |
 | `tool_use_id` | tool / tool.execution | — | dropped |
 | `duration_ms` | tool / tool.execution | — | dropped |
-| `result_tokens`, `workflow.run_id`, `workflow.name` | tool | — | dropped (documented upstream; absent in the 2.1.304 capture) |
+| `result_tokens`, `workflow.run_id`, `workflow.name` | tool | — | dropped (absent in the 2.1.304 capture; the docs tool table fetched 2026-12-25 lists the `workflow.*` keys and not `result_tokens`) |
 | `file_path`, `full_command`, `skill_name`, `subagent_type` | tool | — | dropped (content; Claude Code emits them only with `OTEL_LOG_TOOL_DETAILS=1`) |
 | `success` | tool.execution | — | dropped (Claude Code also sets span status `ERROR` on a failed execution; see the span-status propagation note below) |
 | `error`, `error_class` | tool.execution | — | dropped (present only on a failed execution) |
@@ -214,14 +247,10 @@ canonical allowlist.
 
 | Canonical key | Status |
 |---|---|
-| `gen_ai.usage.total_tokens` | not provided (no raw total-token source) |
-| `gen_ai.usage.reasoning.output_tokens` | not provided (no reasoning-token source) |
-| `gen_ai.response.model` | not provided |
-| `gen_ai.request.max_tokens` | not provided |
-| `gen_ai.request.stream` | not provided |
+| `gen_ai.usage.total_tokens` | not provided by any documented source (2.1.331 added `gen_ai.usage.*` without a member list; kept if emitted) |
+| `gen_ai.usage.reasoning.output_tokens` | unverified (same 2.1.331 caveat; kept if emitted) |
 | `gen_ai.agent.version` | not provided |
-| `server.address` / `server.port` | not provided |
-| `gen_ai.tool.type` / `gen_ai.tool.status` | not provided |
+| `gen_ai.tool.type` / `gen_ai.tool.status` | not provided by any documented source |
 | `coding_agent.usage.cost` | mapped under `claude_code.chat_source: logs` (from the `api_request` log record's `cost_usd`; not provided on the traces wire — `claude_code.cost.usage` is a metric, not an attribute) |
 | `gen_ai.event.start_time` / `gen_ai.event.end_time` | not provided |
 | `coding_agent.source.scope` | not provided (this edge writes `coding_agent.source.event` instead) |
@@ -261,7 +290,10 @@ Content stays redacted by default; the operator opts in per field with
 (assistant response text; falls back to `OTEL_LOG_USER_PROMPTS` when unset),
 `OTEL_LOG_TOOL_DETAILS` (tool inputs and parameters), and
 `OTEL_LOG_RAW_API_BODIES` (raw API request/response bodies as
-`api_request_body` / `api_response_body` events) — all default to off. The
+`api_request_body` / `api_response_body` events) — all default to off.
+Changelog entries add `OTEL_LOG_TOOL_NAMES` (MCP, skill, and plugin names
+without tool inputs; 2.1.352) and `OTEL_LOG_SYSTEM_PROMPTS` (custom and
+appended system prompts on trace spans; 2.1.346). The
 related `OTEL_LOG_TOOL_CONTENT` gate is traces-only: it controls the
 `tool.output` span event and requires tracing
 ([monitoring docs, Common configuration variables and Events](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables),
@@ -277,15 +309,18 @@ Claude event (`user_prompt`, `tool_result`, …) stays unclaimed, and with the
 default `traces` value this edge emits nothing. The edge is stateless: one
 span per record, no sweep loop, no turn state, so replays are idempotent.
 
-This is the only way canonical Claude Code chat spans carry the per-request
-cost and API failure status: the traces wire carries neither (see the matrix
-above), while every `api_request` log record carries `cost_usd` and every
-failed request produces an `api_error` record. Over the 2.1.319 evidence
+This is the only verified way canonical Claude Code chat spans carry the
+per-request cost: the 2.1.319 traces wire carried none, while every
+`api_request` log record carries `cost_usd`. API failure status is on both
+sources: a failed `llm_request` span has status `ERROR`, and a failed request
+produces an `api_error` record. Over the 2.1.319 evidence
 deployment, every `api_request` record joined its native `llm_request` span:
 log `TraceId` = span `TraceId`, log `SpanId` = the span's parent (the
 `claude_code.interaction` span, or `claude_code.tool.execution` for subagent
 requests), log `request_id` = span `request_id` = span `gen_ai.response.id`,
-and the log timestamp lands on the span's end time.
+and the log timestamp lands on the span's end time. From 2.1.347 the changelog
+says span `gen_ai.response.id` is the message ID, so it no longer joins to the
+log `request_id`; `request_id` on both sides is still documented.
 
 Per claimed record:
 
@@ -329,8 +364,17 @@ with `capture_identity` off); every other log attribute (`speed`,
 `query_source`, `prompt.id`, `event.timestamp`, `event.sequence`,
 `agent.name`, `user.account_uuid`, `user.account_id`, the
 `cache_creation_5m_tokens` / `cache_creation_1h_tokens` splits,
-`status_code`, `vcs.*` — including a log-carried `vcs.repository.name` — and
+`status_code`, `parent_agent_id` (2.1.310+, unlike the traces edge),
+`request_status`, `cost_usd_micros`, `client_request_id`, the `anthropic.*`
+attributes of 2.1.317, `vcs.*` — including a log-carried `vcs.repository.name` — and
 `process.working_directory`) drops.
+
+From 2.1.349 there is one `api_request` event per attempt, each with its own
+`cost_usd`, plus events for cancelled, failed, and background requests (filter
+`query_source` values `model_validation`, `quota_check`, `verify_api_key`
+upstream if you do not want them; the edge does not). The edge emits a span per
+record. The span id hashes `request_id`, so records that share one would get
+the same span id; this review did not verify whether attempts can share it.
 
 Records without trace context (a zero `TraceId` or `SpanId`) and records
 without a `request_id` (the span id's input) drop. Clients that export logs
@@ -389,6 +433,9 @@ is the alternative fix; the pipeline covers clients you do not control.)
 
 ## Sources
 
+- 2026-12-25 review: [changelog at v2.1.358](https://github.com/anthropics/claude-code/blob/v2.1.358/CHANGELOG.md);
+  the [monitoring docs](https://code.claude.com/docs/en/monitoring-usage)
+  (fetched 2026-12-25, unversioned). The CLI source is not published.
 - Claude Code monitoring docs: https://code.claude.com/docs/en/monitoring-usage (traces, logs, metrics, span attributes; checked 2026-10-19)
 - Claude Code Agent SDK observability docs: https://code.claude.com/docs/en/agent-sdk/observability (reachable 2026-10-19; content last verified 2026-08-29)
 - [docs/otel-signals.md](../otel-signals.md) — repo-internal signal-support research, refreshed 2026-08-29
