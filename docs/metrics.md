@@ -174,7 +174,9 @@ on error (operation.duration).
 ## Strands
 
 Verified from source (`strands-py/src/strands/telemetry/metrics_constants.py`,
-`metrics.py`, `event_loop.py`, `config.py`).
+`metrics.py`, `event_loop.py`, `config.py`; source review of `python/v1.71.0`,
+2026-12-25). Since 1.70.0, `OTEL_SDK_DISABLED=true` or
+`STRANDS_OTEL_DISABLED=true` turns these metrics off.
 
 | Metric | Type | Attributes/Dimensions |
 | --- | --- | --- |
@@ -423,8 +425,8 @@ layer).
 - util-genai:
   https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/util/opentelemetry-util-genai
 - GenAI semconv metrics: https://github.com/open-telemetry/semantic-conventions-genai
-- Strands metrics: https://strandsagents.com/docs/user-guide/observability-evaluation/metrics/
-  and https://github.com/strands-agents/sdk-python (strands-py/src/strands/telemetry/)
+- Strands metrics: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/metrics/
+  and https://github.com/strands-agents/harness-sdk/tree/python/v1.71.0/strands-py/src/strands/telemetry
 - Cline telemetry source: https://github.com/cline/cline/blob/main/src/services/telemetry
 - Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
   (resource attributes — checked 2026-10-19)

@@ -152,13 +152,14 @@ extending Pi coverage.
 ## Strands Agents SDK
 
 **No OTel logs.** The
-[official Logs docs](https://strandsagents.com/docs/user-guide/observability-evaluation/logs/)
-state plainly that "Strands SDK uses Python's standard `logging` module"
+[official Logs docs](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/)
+(checked 2026-12-25) state that the Python SDK "uses the standard `logging` module"
 (the TypeScript SDK likewise uses a plain console/Pino-compatible `Logger`
 interface) — no `LoggerProvider`, no OTel Logs API, no OTLP log exporter.
-`StrandsTelemetry` (`strands/telemetry/config.py` in `strands-agents/sdk-python`)
-exposes only `setup_console_exporter()`/`setup_otlp_exporter()` (spans) and
-`setup_meter()` (metrics); there is no `setup_logs_exporter()`. Prompt and
+`StrandsTelemetry` (`strands/telemetry/config.py` in
+`strands-agents/harness-sdk`, checked at `python/v1.71.0`) exposes only
+`setup_console_exporter()`/`setup_otlp_exporter()`/`setup_baggage_processor()`
+(spans) and `setup_meter()` (metrics); there is no `setup_logs_exporter()`. Prompt and
 completion content rides span events (`gen_ai.user.message`,
 `gen_ai.assistant.message`, `gen_ai.tool.message`) or an opt-in span
 attribute mode, never a standalone logs signal. Traces and metrics are
@@ -231,5 +232,5 @@ that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
   https://github.com/anomalyco/opencode/releases/tag/v1.4.5 and
   https://github.com/anomalyco/opencode/pull/22526
 - Pi findings above (checked 2026-10-19): [docs/harnesses/pi.md](harnesses/pi.md)
-- Strands logs docs: https://strandsagents.com/docs/user-guide/observability-evaluation/logs/
-- Strands SDK source: https://github.com/strands-agents/sdk-python (`strands/telemetry/config.py`, `tracer.py`)
+- Strands logs docs: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/
+- Strands SDK source: https://github.com/strands-agents/harness-sdk/tree/python/v1.71.0/strands-py/src/strands/telemetry (`config.py`, `tracer.py`; source review 2026-12-25)

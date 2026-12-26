@@ -363,7 +363,8 @@ noted.
 - **Strands** — in-tree `MetricsClient`. Counters `strands.event_loop.cycle_count`,
   `strands.event_loop.start_cycle`/`end_cycle`, `strands.tool.call_count`/
   `success_count`/`error_count`; histograms `strands.event_loop.latency`,
-  `strands.tool.duration`, `strands.event_loop.{input,output,cache_read,
+  `strands.event_loop.cycle_duration`, `strands.tool.duration`,
+  `strands.event_loop.{input,output,cache_read,
   cache_write}.tokens`, `strands.model.time_to_first_token`.
 - **Cline** — 30+ `cline.*` instruments via remote config (Enterprise):
   `cline.turns.*`, `cline.tokens.input/output.*`, `cline.cost.*`,
@@ -517,4 +518,4 @@ candidate.
   https://docs.openhands.dev/sdk/guides/metrics
 - Codex OTel metrics: https://github.com/openai/codex/blob/main/codex-rs/otel/README.md
 - Claude Code monitoring (metrics): https://code.claude.com/docs/en/monitoring-usage
-- Strands metrics: https://strandsagents.com/docs/user-guide/observability-evaluation/metrics/
+- Strands metrics: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/metrics/

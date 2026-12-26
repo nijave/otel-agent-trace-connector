@@ -87,7 +87,7 @@ two modes:
   can emit the full `invoke_agent`/`chat`/`execute_tool` vocabulary through
   the same scope.
 
-Strands Agents SDK has a built-in tracer (scope
+The Strands Agents Python SDK has a built-in tracer (scope
 `strands.telemetry.tracer`). Span names are already semconv-shaped:
 `invoke_agent {agent_name}`, `execute_event_loop_cycle`, `chat` (no model
 suffix; model in `gen_ai.request.model`), `execute_tool {tool_name}`,
@@ -146,8 +146,8 @@ Relevant primary sources:
 - [Collector Builder](https://opentelemetry.io/docs/collector/extend/ocb/)
 - [opentelemetry-instrumentation-openai-v2](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2)
 - [opentelemetry-util-genai handler](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/util/opentelemetry-util-genai)
-- [Strands Agents traces documentation](https://strandsagents.com/docs/user-guide/observability-evaluation/traces/)
-- [Strands tracer source](https://github.com/strands-agents/sdk-python)
+- [Strands Agents traces documentation](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/traces/)
+- [Strands tracer source](https://github.com/strands-agents/harness-sdk)
 
 ## Component shape
 
