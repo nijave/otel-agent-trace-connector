@@ -1023,9 +1023,10 @@ make stale-output detection ineffective.
   needed): provider type/base URL/key/model arrive via `COPILOT_PROVIDER_*`
   environment variables. A renamed producer scope (`COPILOT_OTEL_SOURCE_NAME`)
   does not claim.
-- Antigravity CLI (`agy`) has no native OTLP exporter and requires interactive
-  Google authentication, so it uses Python hook unit tests (`examples/antigravity-hook/`)
-  plus committed synthetic fixtures in CI rather than a paid E2E stack.
+- Antigravity CLI (`agy`) has no live E2E stack. It uses Python hook unit tests
+  (`examples/antigravity-hook/`) plus committed synthetic fixtures in CI. `agy`
+  can run headless with a Gemini API key (`modelProvider: "gemini"` plus
+  `GEMINI_API_KEY`), so interactive Google sign-in does not block a future stack.
 - Committed OTLP fixtures from real Codex, Claude, and GenAI runs (sanitized)
   run through `e2e/validator` as fast, unpaid unit tests: every harness with a
   committed canonical fixture (codex, claude, cursor, copilot, openhands,

@@ -428,7 +428,7 @@ its own process environment into the agent-server, so OTLP variables set
 where Canvas starts reach the SDK; an app launched from a desktop launcher
 sees the desktop session's environment, not a shell's.
 
-Antigravity CLI (`agy` 1.5.19) has no native OTLP exporter; the reference
+Antigravity CLI (`agy` 1.6.4) documents no native OTLP exporter; the reference
 zero-dependency `Stop` hook (`examples/antigravity-hook/agy_otel_hook.py`)
 reads per-step model, token usage, and tool calls from `transcript.jsonl` and
 emits bare-named GenAI-semconv spans under scope `antigravity.otel`, which the
