@@ -35,9 +35,8 @@ import (
 // Prefixes rather than exact names: util-genai emits from a module whose
 // path may shift below opentelemetry.util.genai. Upstream renamed
 // opentelemetry-instrumentation-openai-v2 to
-// opentelemetry-instrumentation-genai-openai, but the renamed package still
-// emits through opentelemetry.util.genai.handler, so that rename needs no
-// prefix of its own.
+// opentelemetry-instrumentation-genai-openai, which from 1.2b0 has a scope of
+// its own (exactScopes).
 var scopePrefixes = []string{
 	"opentelemetry.instrumentation.openai_v2",
 	"opentelemetry.util.genai",
@@ -46,6 +45,12 @@ var scopePrefixes = []string{
 	"github.copilot",
 	// Antigravity CLI (agy) Stop-hook OTLP exporter.
 	"antigravity.otel",
+}
+
+// exactScopes lists claimed scope names that must not match as prefixes: the
+// sibling openai_agents package's scope extends the openai one.
+var exactScopes = map[string]bool{
+	"opentelemetry.instrumentation.genai.openai": true,
 }
 
 type genAITraceNormalizer struct {
@@ -147,6 +152,9 @@ func containsGenAIScopes(resourceSpans ptrace.ResourceSpans) bool {
 }
 
 func matchesGenAIScope(name string) bool {
+	if exactScopes[name] {
+		return true
+	}
 	for _, prefix := range scopePrefixes {
 		if strings.HasPrefix(name, prefix) {
 			return true
@@ -196,6 +204,7 @@ func normalizeSpan(span ptrace.Span, scopeName, serviceName, serviceVersion stri
 	restrictUsageKeys(attrs)
 	mapTTFT(attrs)
 	mapCopilotCost(attrs, operation)
+	mapServiceTier(attrs)
 	attrs.PutStr("coding_agent.source", "native")
 	attrs.PutStr("coding_agent.source.scope", scopeName)
 	if serviceName != "" {
@@ -300,6 +309,17 @@ func mapCopilotCost(attrs pcommon.Map, operation string) {
 	}
 	if cost, ok := attrs.Get("github.copilot.cost"); ok && cost.Type() == pcommon.ValueTypeDouble {
 		attrs.PutDouble("coding_agent.usage.cost", cost.Double())
+	}
+}
+
+// mapServiceTier moves the tier the provider reports it served onto the
+// canonical key. The requested tier (gen_ai.request.service_tier, e.g. "auto")
+// is not the tier the request ran in, so it drops with the rest.
+func mapServiceTier(attrs pcommon.Map) {
+	if tier, ok := attrs.Get("gen_ai.response.service_tier"); ok && tier.Str() != "" {
+		// Extract before Put: a map write may invalidate held values.
+		served := tier.Str()
+		attrs.PutStr("coding_agent.request.service_tier", served)
 	}
 }
 

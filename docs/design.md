@@ -109,13 +109,10 @@ exports content unredacted.
 Upstream renamed the package to `opentelemetry-instrumentation-genai-openai`
 in the new `opentelemetry-python-genai` repository (verified 2026-08-24; the
 old package now receives only security patches). At 1.1b0 the renamed package
-still emitted through `opentelemetry.util.genai.handler`, which the
-`opentelemetry.util.genai` prefix claims, so the edge dropped the
-`opentelemetry.instrumentation.genai` prefix that had been pre-added for the
-rename. From 1.2b0 the renamed package passes its own scope name,
-`opentelemetry.instrumentation.genai.openai`, which the edge does not claim
-(source review 2026-12-25; see
-[harnesses/genai-scopes.md](harnesses/genai-scopes.md#opentelemetry-instrumentation-openai_v2)).
+still emitted through `opentelemetry.util.genai.handler`; from 1.2b0 it passes
+its own scope name, `opentelemetry.instrumentation.genai.openai`, which the edge
+claims by exact name (the sibling `openai_agents` package's scope extends it, and
+is not claimed).
 
 Research reflects the Cursor wire reference as of 2026-12-25.
 
@@ -559,6 +556,7 @@ Scope-name matching, evaluated per scope-spans block:
 | --- | --- |
 | `opentelemetry.instrumentation.openai_v2` (prefix) | openai-v2 default mode |
 | `opentelemetry.util.genai` (prefix) | openai-v2 with util-genai 1.0b0 or later (or the opt-in), and direct util-genai users who keep the default scope name |
+| `opentelemetry.instrumentation.genai.openai` (exact) | genai-openai 1.2b0 and later |
 | `strands.telemetry` (prefix) | Strands Agents SDK built-in tracer |
 | `github.copilot` (prefix) | GitHub Copilot runtime (CLI, app, VS Code Agent Host and extension-hosted sessions) |
 | `antigravity.otel` (prefix) | Antigravity CLI (`agy`) `Stop`-hook exporter |
@@ -953,12 +951,11 @@ its normalized counterpart, including the interaction, LLM request, and Bash too
 spans.
 
 The openai-adhoc E2E uses a pinned Python image with pinned `openai`,
-`opentelemetry-instrumentation-openai-v2`, SDK, and OTLP exporter packages. A
+`opentelemetry-instrumentation-genai-openai`, SDK, and OTLP exporter packages. A
 small ad-hoc agent script makes one chat-completions call to OpenRouter's
-OpenAI-compatible endpoint (overridable) and force-flushes. It runs once, under service name `openai-adhoc`: the pinned
-util-genai (1.1b0) ignores `OTEL_SEMCONV_STABILITY_OPT_IN`, so the optional
-second run of an earlier revision emitted byte-identical spans and proved
-nothing. Validation: one normalized rootless `chat` span, provider `openai`,
+OpenAI-compatible endpoint (overridable) and force-flushes. It runs once, under
+service name `openai-adhoc`. Validation: one normalized rootless `chat` span,
+provider `openai`,
 usage tokens, no content keys.
 
 The Strands E2E uses a pinned `strands-agents` image with its
@@ -1009,10 +1006,8 @@ offers `otel.resource_attributes`; neither path was checked on the wire.)
   config flag behind which the connector synthesizes `invoke_agent` parents is
   future work if rootless traces prove common).
 - Configurable scope allowlist extension.
-- Upstream scope names are pre-1.0. The renamed genai-openai package moved to
-  its own scope, `opentelemetry.instrumentation.genai.openai`, in 1.2b0, and
-  the GenAI edge does not claim it yet; rerun fixtures and E2Es before bumping
-  pins.
+- Upstream scope names are pre-1.0. The renamed genai-openai package changed
+  its scope in 1.2b0; rerun fixtures and E2Es before bumping pins.
 - Cursor: implemented as native-log synthesis with fixture-based validation.
   A live Cursor E2E stays blocked on Enterprise-only server-side configuration
   (no Enterprise access available); tool-call children would need Cursor to

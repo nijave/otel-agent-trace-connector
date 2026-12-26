@@ -1,6 +1,6 @@
 # Ad-hoc OpenAI-SDK agent e2e stack. The shared collector comes from
 # compose.e2e-base.yaml. The agent is a small Python script instrumented by
-# opentelemetry-instrumentation-openai-v2, pointed at OpenRouter's
+# opentelemetry-instrumentation-genai-openai, pointed at OpenRouter's
 # OpenAI-compatible chat-completions endpoint. It receives exactly one credential.
 include:
   - compose.e2e-base.yaml

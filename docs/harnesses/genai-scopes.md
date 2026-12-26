@@ -64,23 +64,14 @@ originals.
 Scope `opentelemetry.instrumentation.openai_v2`. Upstream renamed the
 package to `opentelemetry-instrumentation-genai-openai`, developed in
 `open-telemetry/opentelemetry-python-genai` (the copy in
-opentelemetry-python-contrib now receives only security patches).
-
-**The connector does not claim the renamed package from 1.2b0 on.** 1.1b0
-emits through util-genai's default scope
-(`opentelemetry.util.genai.handler`), which the next section covers. 1.2b0,
-1.3b0 and 1.4b0 pass their own package path to `TelemetryHandler`, so their
-spans carry the scope `opentelemetry.instrumentation.genai.openai`. That
-matches none of the five prefixes, so those spans never reach canonical
-output; only the raw pipelines keep them. The other instrumentation packages
-in that repository also pass their own scope name. This needs a code change.
+opentelemetry-python-contrib now receives only security patches); this scope
+covers only the old package (see the renamed package's section below).
 
 `opentelemetry-instrumentation-openai-v2` 2.4b0 is still the latest release
 of the old package. It requires `opentelemetry-util-genai>=0.4b0.dev` with no
 upper bound, but imports `opentelemetry.util.genai.instruments`, which
 util-genai 1.2b0 removed. An unpinned install therefore fails at import; pin
-`opentelemetry-util-genai==1.1b0`, as `e2e/openai-adhoc/requirements.txt`
-does.
+`opentelemetry-util-genai==1.1b0`.
 
 With that pin, the old package emits chat spans on the util-genai scope:
 opentelemetry-util-genai 1.0b0 removed the `OTEL_SEMCONV_STABILITY_OPT_IN`
@@ -142,7 +133,8 @@ review of the release tags on 2026-12-25, not a wire capture):
 | `gen_ai.usage.prompt_tokens` | chat | `gen_ai.usage.input_tokens` | mapped (absent on 1.1b0 and later; dedupe: only when the current key is absent) |
 | `gen_ai.usage.completion_tokens` | chat | `gen_ai.usage.output_tokens` | mapped (absent on 1.1b0 and later; dedupe: only when the current key is absent) |
 | `gen_ai.usage.{text,image,audio}.*_tokens` | chat | — | dropped (≥1.2b0 per-modality breakdown, outside the vocabulary) |
-| `gen_ai.request.service_tier` / `gen_ai.response.service_tier` | chat | — | dropped (1.4b0; this edge does not map them to `coding_agent.request.service_tier`) |
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (≥1.4b0; absent when the response reports no tier; this edge maps the key from any claimed scope) |
+| `gen_ai.request.service_tier` | chat | — | dropped (≥1.4b0; the requested tier, not the one that served) |
 | `gen_ai.tool.description` | execute_tool | — | dropped |
 | `gen_ai.tool.definitions` / `gen_ai.system_instructions` | invoke_agent, chat | — | dropped (content behind the capture opt-in) |
 | `gen_ai.tool.call.arguments` / `gen_ai.tool.call.result` | execute_tool | — | dropped (content) |
@@ -150,6 +142,19 @@ review of the release tags on 2026-12-25, not a wire capture):
 
 From 1.4b0, `invoke_workflow` spans carry the workflow name as
 `gen_ai.agent.name`, which the edge keeps. It does not rename those spans.
+
+#### opentelemetry-instrumentation-genai-openai
+
+Scope `opentelemetry.instrumentation.genai.openai` (1.2b0 and later; 1.1b0 used
+the util-genai scope above), claimed by exact name. The statuses come from
+source and an offline run of 1.4b0 against a mock server (2026-12-25), not a
+live capture. Its spans carry the util-genai keys above plus these:
+
+| Raw key | Span type | Canonical key | Status |
+|---|---|---|---|
+| `gen_ai.request.temperature` / `seed` / `stop_sequences` | chat | — | dropped |
+| `gen_ai.embeddings.dimension.count` | embeddings | — | dropped |
+| `openai.response.system_fingerprint` / `openai.api.type` | chat | — | dropped |
 
 #### strands.telemetry
 

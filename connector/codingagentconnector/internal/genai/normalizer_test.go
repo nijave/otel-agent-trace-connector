@@ -1223,3 +1223,37 @@ func TestGenAINormalizerClaimsAntigravityScope(t *testing.T) {
 	_, stillHasRepo := input.ResourceSpans().At(0).Resource().Attributes().Get("vcs.repository.name")
 	require.True(t, stillHasRepo)
 }
+
+// Keys mirror an offline probe of genai-openai 1.4b0 against a mock server
+// (2026-12-25); the span itself is hand-built, not a capture.
+func TestGenAINormalizerClaimsRenamedOpenAIScope(t *testing.T) {
+	input := ptrace.NewTraces()
+	span := newGroup(input, "opentelemetry.instrumentation.genai.openai", "chat m")
+	attrs := span.Attributes()
+	attrs.PutStr("gen_ai.operation.name", "chat")
+	attrs.PutStr("gen_ai.request.model", "m")
+	attrs.PutStr("gen_ai.request.service_tier", "auto")
+	attrs.PutStr("gen_ai.response.service_tier", "default")
+	attrs.PutStr("openai.response.system_fingerprint", "fp")
+	attrs.PutInt("gen_ai.usage.cache_write.input_tokens", 3)
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	require.Len(t, sink.all(), 1)
+	got := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0).Attributes().AsRaw()
+	require.Equal(t, "default", got["coding_agent.request.service_tier"])
+	require.Equal(t, int64(3), got["gen_ai.usage.cache_write.input_tokens"])
+	require.NotContains(t, got, "gen_ai.request.service_tier")
+	require.NotContains(t, got, "gen_ai.response.service_tier")
+	require.NotContains(t, got, "openai.response.system_fingerprint")
+}
+
+// The sibling packages' scope names extend the openai one, so it is claimed
+// exactly rather than as a prefix.
+func TestGenAINormalizerIgnoresSiblingOpenAIScopes(t *testing.T) {
+	input := ptrace.NewTraces()
+	span := newGroup(input, "opentelemetry.instrumentation.genai.openai_agents", "chat m")
+	span.Attributes().PutStr("gen_ai.operation.name", "chat")
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	require.Empty(t, sink.all())
+}
