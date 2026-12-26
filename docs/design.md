@@ -115,9 +115,10 @@ the wire scope: the renamed package still emits through
 matched no shipping package as a result, so the edge no longer claims it;
 it can return if upstream ever changes the emitted scope name.
 
-Research reflects the Cursor wire reference as of 2026-08-21.
+Research reflects the Cursor wire reference as of 2026-12-25.
 
-Cursor (Anysphere) exports native OTel as an Enterprise-plan beta configured
+Cursor (renamed Grok Build on 2026-11-30, wire names unchanged) exports native
+OTel as an Enterprise-plan feature configured
 server-side in Team Settings: OTLP/HTTP to `<base>/v1/metrics` and
 `<base>/v1/logs`, instrumentation scope `cursor.telemetry`/`0.1.0`,
 metrics and logs only — no distributed traces. Log records carry the
@@ -127,21 +128,24 @@ across retries and Kafka replay), optional `cursor.conversation.id`
 `cursor.usage_event.id` (request-grain join key). Event bodies carry no
 prefix (`api_request`, `api_error`, `api_correction_<kind>`,
 `skill_activated`, `hook_execution_complete`, `plugin_installed`,
-`cloud_agent_*`). Delivery is at-least-once with no ordering guarantee, so
+`cloud_agent_*`, `grok_bot_*`, `security_*`). Delivery is at-least-once with
+no ordering guarantee, so
 corrections can arrive after the requests they amend. No prompt, completion,
 or tool content exists on this wire outside the opt-in `conversation_content`
-family (Cloud Agents and Grok Bot only, off by default), whose body is the
-scrubbed message or tool I/O text and which the [canonical traces synthesized
+family (Cloud Agents, local agents, and Grok Bot; off by default) and the
+scrubbed shell command text on Grok Bot action records. That family's body is
+the scrubbed message or tool I/O text and which the [canonical traces synthesized
 from this signal](harnesses/cursor.md#connector-mapping) decline at parse;
-tool calls appear only as metric datapoints without correlation IDs. See the
-[Cursor OpenTelemetry Export wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire).
+outside Grok Bot Action Recording and that opt-in, tool calls appear only as
+metric datapoints without correlation IDs. See the
+[Cursor OpenTelemetry Export wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire).
 
 Relevant primary sources:
 
 - [Codex advanced configuration](https://developers.openai.com/codex/config-advanced#observability-and-telemetry)
 - [OpenAI Codex telemetry source](https://github.com/openai/codex/tree/main/codex-rs/otel)
-- [Cursor OpenTelemetry Export](https://cursor.com/docs/enterprise/opentelemetry-export)
-- [Cursor OpenTelemetry Export wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire)
+- [Cursor OpenTelemetry Export](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export)
+- [Cursor OpenTelemetry Export wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire)
 - [Claude Code monitoring and native span hierarchy](https://code.claude.com/docs/en/monitoring-usage#traces-beta)
 - [Collector Builder](https://opentelemetry.io/docs/collector/extend/ocb/)
 - [opentelemetry-instrumentation-openai-v2](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2)
@@ -479,7 +483,8 @@ leave status unset, mirroring Codex.
 
 Each `api_request` record becomes one chat span named `chat <model>` (bare
 `chat` when the model attribute is absent). Point spans: the wire reports
-tokens at request grain with no timing, and the connector does not invent
+tokens at request grain, with timing only as an optional `duration_ms` on the
+`grok_bot` surface that the connector does not use, and it does not invent
 durations. Chat spans carry `gen_ai.request.model` and the four token counts.
 
 In-burst `cursor.usage_event.id` joins: an `api_error` sharing a request's
@@ -1006,10 +1011,11 @@ offers `otel.resource_attributes`; neither path was checked on the wire.)
 - Cursor: implemented as native-log synthesis with fixture-based validation.
   A live Cursor E2E stays blocked on Enterprise-only server-side configuration
   (no Enterprise access available); tool-call children would need Cursor to
-  log tool calls with a conversation id — today they are metrics without
-  correlation IDs. The wire surface was re-verified against the 2026-08-22
-  reference: the edge covers all ten log events, `cloud_agent.mcp_auth_error`
-  maps its server attribute onto the root event, and correction records
+  log tool calls with a conversation id — outside Grok Bot they are metrics
+  without correlation IDs, or opt-in `conversation.tool_io` records that the
+  edge declines. The wire surface was re-reviewed against the reference on
+  2026-12-25: records the edge does not model become name-only root events,
+  and correction records
   annotate the joined chat span with the correction kind instead of dropping
   its token totals (deliberate; downstream decides billing semantics). A
   future improvement item tracks claiming the `o11y-dev/opentelemetry-hooks`

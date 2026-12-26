@@ -16,10 +16,10 @@ OCB-built distribution for coding-agent traces:
   per user turn; with `otel.trace_exporter` set, its native spans normalize
   through the traces edge too.
 - **Cursor:** correlates native `cursor.telemetry` OTLP logs (Enterprise
-  beta, metrics + logs only) into one canonical trace per activity burst,
+  plan, metrics + logs only) into one canonical trace per activity burst,
   keyed on `cursor.conversation.id`. Chat spans carry per-request token
-  usage; the wire reports tool calls only as metrics without correlation
-  IDs, so canonical traces have no `execute_tool` children.
+  usage; only Grok Bot tool calls arrive as log records the edge reads, so
+  only Grok Bot traces have `execute_tool` children.
 - **OpenCode:** renames its native Vercel AI SDK spans (`ai.streamText`,
   `ai.streamText.doStream`, `ai.toolCall`) into one `invoke_agent opencode`
   canonical trace per model step, dropping internal instrumentation spans and
@@ -90,7 +90,7 @@ automatic. No per-source connector setting exists.
 | --- | --- | --- | --- |
 | Codex | logs | log records whose `event.name` starts with `codex.` | `[otel]` block in user-level `~/.codex/config.toml` |
 | Codex (native traces) | traces | resource groups whose scope equals `service.name` and hold a Codex marker span (`session_task.*`, a `codex.*` attribute, or a `codex.tool_result` event) | `trace_exporter` in the same `[otel]` block |
-| Cursor | logs | instrumentation scope starting with `cursor.telemetry` | Team Settings → OpenTelemetry Export (Enterprise beta), OTLP/HTTP to `/v1/logs` |
+| Cursor | logs | instrumentation scope starting with `cursor.telemetry` | Team Settings → OpenTelemetry Export (Enterprise plan), OTLP/HTTP to `/v1/logs` |
 | Claude Code | traces | span names starting with `claude_code.` | telemetry env vars with beta trace flag (below) |
 | Claude Code (chats from logs) | logs | `com.anthropic.claude_code.events` records with `event.name` `api_request` or `api_error`, when `claude_code.chat_source: logs` | same telemetry env vars plus `OTEL_LOGS_EXPORTER=otlp` |
 | OpenCode | traces | instrumentation scope named exactly `opencode` | `experimental.openTelemetry: true` plus OTLP endpoint env vars |
@@ -452,8 +452,8 @@ elsewhere should mount their own config over it.
 - [OpenTelemetry Collector connectors](https://opentelemetry.io/docs/collector/components/connector/)
 - [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai)
 - [Codex observability and telemetry](https://developers.openai.com/codex/config-advanced#observability-and-telemetry)
-- [Cursor OpenTelemetry Export](https://cursor.com/docs/enterprise/opentelemetry-export)
-- [Cursor OpenTelemetry wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire)
+- [Cursor OpenTelemetry Export](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export)
+- [Cursor OpenTelemetry wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire)
 - [Claude Code monitoring](https://code.claude.com/docs/en/monitoring-usage)
 - [Claude Code third-party endpoints](https://code.claude.com/docs/en/llm-gateway)
 - [OpenCode Go models and providers](https://opencode.ai/docs/providers)
