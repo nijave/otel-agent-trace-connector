@@ -332,7 +332,10 @@ noted.
   `gen_ai.client.operation.time_to_first_chunk` and
   `gen_ai.client.operation.time_per_output_chunk`, recorded only by
   instrumentations that use its shared stream wrappers (openai-v2 2.4b0
-  never records them). util-genai ≥ 1.0b0 ignores
+  never records them). util-genai 1.4b0 renames most of these (see
+  [docs/metrics.md](metrics.md)), and `opentelemetry-instrumentation-genai-openai`
+  1.2b0 and later uses a scope the connector does not claim (source review
+  2026-12-25). util-genai ≥ 1.0b0 ignores
   `OTEL_SEMCONV_STABILITY_OPT_IN` (checked 2026-10-19; see
   [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md)). Standard
   OTel SDK config.

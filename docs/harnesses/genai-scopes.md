@@ -15,7 +15,7 @@ and the policy behind it.
 | Signal  | openai-v2 / util-genai | strands.telemetry | github.copilot | antigravity.otel |
 | ------- | ----------------------- | ------------------ | --------------- | ----------------- |
 | Traces  | native | native | native | via `Stop` hook (`examples/antigravity-hook`) |
-| Logs    | opt-in `gen_ai.client.inference.operation.details` log events | none | CLI: none; VS Code Chat: unbadged "events" | none |
+| Logs    | `gen_ai.client.inference.operation.details` log events (opt-in in util-genai 1.1b0; on with an enabled logger in 1.4b0) | none | CLI: none; VS Code Chat: unbadged "events" | none |
 | Metrics | native (GenAI-semconv histograms) | native (in-tree `MetricsClient`) | native (both surfaces) | none |
 
 Connector support for all four emitter families: traces edge (see
@@ -58,11 +58,25 @@ originals.
 Scope `opentelemetry.instrumentation.openai_v2`. Upstream renamed the
 package to `opentelemetry-instrumentation-genai-openai`, developed in
 `open-telemetry/opentelemetry-python-genai` (the copy in
-opentelemetry-python-contrib now receives only security patches); the
-renamed package emits through the util-genai handler scope in the next
-section, so this scope covers only the old package.
+opentelemetry-python-contrib now receives only security patches).
 
-Even the old package now emits chat spans on the util-genai scope:
+**The connector does not claim the renamed package from 1.2b0 on.** 1.1b0
+emits through util-genai's default scope
+(`opentelemetry.util.genai.handler`), which the next section covers. 1.2b0,
+1.3b0 and 1.4b0 pass their own package path to `TelemetryHandler`, so their
+spans carry the scope `opentelemetry.instrumentation.genai.openai`. That
+matches none of the five prefixes, so those spans never reach canonical
+output; only the raw pipelines keep them. The other instrumentation packages
+in that repository also pass their own scope name. This needs a code change.
+
+`opentelemetry-instrumentation-openai-v2` 2.4b0 is still the latest release
+of the old package. It requires `opentelemetry-util-genai>=0.4b0.dev` with no
+upper bound, but imports `opentelemetry.util.genai.instruments`, which
+util-genai 1.2b0 removed. An unpinned install therefore fails at import; pin
+`opentelemetry-util-genai==1.1b0`, as `e2e/openai-adhoc/requirements.txt`
+does.
+
+With that pin, the old package emits chat spans on the util-genai scope:
 opentelemetry-util-genai 1.0b0 removed the `OTEL_SEMCONV_STABILITY_OPT_IN`
 gate, so `is_experimental_mode()` always returns true and openai-v2 2.4b0
 always takes its latest-conventions path, routing chat completions through
@@ -96,28 +110,40 @@ util-genai older than 1.0b0 without the opt-in.
 #### opentelemetry-util-genai
 
 Scope `opentelemetry.util.genai.handler` (and sub-scopes below
-`opentelemetry.util.genai`). Spans emitted through `TelemetryHandler` follow
-semconv v1.37.0. openai-v2 2.4b0 chat spans arrive here with the chat keys
-listed above. The pinned capture carries none of `server.address` or
-`server.port`, against openai 3.35.1. Direct util-genai users can also set
-the keys below:
+`opentelemetry.util.genai`). From 1.2b0, `TelemetryHandler` uses this scope
+only when the caller passes no `instrumentation_scope_name`; a caller that
+passes its own name outside these prefixes is not claimed. openai-v2 2.4b0
+chat spans arrive here with the chat keys listed above. The pinned capture
+(util-genai 1.1b0) carries none of `server.address` or `server.port`, against
+openai 3.35.1. Direct util-genai users can also set the keys below. "≥1.2b0"
+or "1.4b0" marks a key that the pinned 1.1b0 does not emit there (source
+review of the release tags on 2026-12-25, not a wire capture):
 
 | Raw key | Span type | Canonical key | Status |
 |---|---|---|---|
-| `gen_ai.request.stream` | chat | same | kept (only when the instrumentation uses util-genai's shared stream wrappers; openai-v2 2.4b0 does not) |
-| `gen_ai.response.time_to_first_chunk` | chat | same | kept (same stream-wrapper condition) |
-| `gen_ai.usage.cache_read.input_tokens` | chat, invoke_agent | same | kept (only when the instrumentation sets it; openai-v2 2.4b0 does not) |
-| `gen_ai.usage.cache_creation.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (pre-rename spelling from semconv 0.65b0; same instrumentation condition) |
-| `gen_ai.usage.reasoning.output_tokens` | chat | same | kept (same instrumentation condition) |
-| `gen_ai.agent.id` / `name` / `version`, `gen_ai.conversation.id` | invoke_agent | same | kept (only when the caller sets them) |
-| `gen_ai.tool.name` / `gen_ai.tool.call.id` / `gen_ai.tool.type` | execute_tool | same | kept (only when the caller sets them) |
-| `gen_ai.system` | all | `gen_ai.provider.name` | mapped (util-genai 1.1b0 never emits it; covers older emitters; removed after copy, and the dotted key wins when already present) |
-| `gen_ai.usage.prompt_tokens` | chat | `gen_ai.usage.input_tokens` | mapped (util-genai 1.1b0 never emits it; dedupe: only when the current key is absent) |
-| `gen_ai.usage.completion_tokens` | chat | `gen_ai.usage.output_tokens` | mapped (same; dedupe: only when the current key is absent) |
+| `gen_ai.request.stream` | chat; fetch_response and client invoke_agent (1.4b0) | same | kept (absent unless the call is streamed through util-genai's shared stream wrappers or the caller sets it; openai-v2 2.4b0 does neither) |
+| `gen_ai.response.time_to_first_chunk` | chat | same | kept (absent unless a stream chunk is recorded, by the shared stream wrappers or, ≥1.2b0, `record_stream_chunk()`; openai-v2 2.4b0 records none) |
+| `gen_ai.request.reasoning.level` | chat | same | kept (≥1.2b0; absent unless the instrumentation sets it) |
+| `gen_ai.conversation.id` | chat, invoke_workflow (≥1.2b0); execute_tool (1.4b0) | same | kept (absent unless the caller sets it or an enclosing invocation does) |
+| `gen_ai.usage.cache_read.input_tokens` | chat, invoke_agent | same | kept (absent unless the instrumentation sets it, and ≥1.2b0 omits zero on chat; openai-v2 2.4b0 does not set it) |
+| `gen_ai.usage.cache_write.input_tokens` | chat, invoke_agent | same | kept (≥1.2b0; absent when unset or zero on chat) |
+| `gen_ai.usage.cache_creation.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (absent ≥1.2b0, which emits `cache_write`; in 1.1b0 absent unless the instrumentation sets it) |
+| `gen_ai.usage.reasoning.output_tokens` | chat | same | kept (absent unless the instrumentation sets it) |
+| `gen_ai.agent.id` / `name` / `version`, `gen_ai.conversation.id` | invoke_agent | same | kept (absent unless the caller sets them) |
+| `gen_ai.tool.name` / `gen_ai.tool.call.id` / `gen_ai.tool.type` | execute_tool | same | kept (absent unless the caller sets them) |
+| `gen_ai.agent.name` | execute_tool | same | kept (≥1.2b0; absent unless the caller sets it) |
+| `gen_ai.system` | all | `gen_ai.provider.name` | mapped (absent on 1.1b0 and later, which never emit it; covers older emitters; removed after copy, and the dotted key wins when already present) |
+| `gen_ai.usage.prompt_tokens` | chat | `gen_ai.usage.input_tokens` | mapped (absent on 1.1b0 and later; dedupe: only when the current key is absent) |
+| `gen_ai.usage.completion_tokens` | chat | `gen_ai.usage.output_tokens` | mapped (absent on 1.1b0 and later; dedupe: only when the current key is absent) |
+| `gen_ai.usage.{text,image,audio}.*_tokens` | chat | — | dropped (≥1.2b0 per-modality breakdown, outside the vocabulary) |
+| `gen_ai.request.service_tier` / `gen_ai.response.service_tier` | chat | — | dropped (1.4b0; this edge does not map them to `coding_agent.request.service_tier`) |
 | `gen_ai.tool.description` | execute_tool | — | dropped |
 | `gen_ai.tool.definitions` / `gen_ai.system_instructions` | invoke_agent, chat | — | dropped (content behind the capture opt-in) |
 | `gen_ai.tool.call.arguments` / `gen_ai.tool.call.result` | execute_tool | — | dropped (content) |
 | `gen_ai.input.messages` / `gen_ai.output.messages` | all | — | dropped (content; log-event mode never reaches this edge) |
+
+From 1.4b0, `invoke_workflow` spans carry the workflow name as
+`gen_ai.agent.name`, which the edge keeps. It does not rename those spans.
 
 #### strands.telemetry
 
@@ -267,7 +293,7 @@ Across all five scopes there is no raw source for:
 | Canonical key | Emitter | Status |
 |---|---|---|
 | `gen_ai.usage.total_tokens` | openai_v2, util-genai, copilot, antigravity.otel | not provided (Strands provides it) |
-| `gen_ai.usage.cache_write.input_tokens` | openai_v2, antigravity.otel | not provided (util-genai and Copilot can emit the pre-rename `cache_creation` spelling, which maps; Strands provides the underscore variant; the pinned Copilot capture carries none) |
+| `gen_ai.usage.cache_write.input_tokens` | openai_v2, antigravity.otel | not provided (util-genai ≥1.2b0 emits `cache_write` directly; util-genai 1.1b0 and Copilot can emit the pre-rename `cache_creation` spelling, which maps; Strands provides the underscore variant; the pinned Copilot capture carries none) |
 | `gen_ai.usage.reasoning.output_tokens` | openai_v2, strands, antigravity.otel | not provided (Copilot provides it — directly, or via the legacy `reasoning_tokens` spelling this edge maps; util-genai can when the instrumentation sets it) |
 | `gen_ai.response.time_to_first_chunk` | openai_v2, antigravity.otel | not provided (openai-v2 2.4b0 records no TTFT; `agy` transcripts carry no TTFT); util-genai provides it through its shared stream wrappers; Strands provides it via the mapped legacy server key; Copilot CLI provides it directly (seconds, double) and VS Code Copilot Chat via the mapped `copilot_chat.time_to_first_token` key |
 | `coding_agent.usage.cost` | openai_v2, util-genai, strands, antigravity.otel | not provided (Copilot provides it) |
@@ -294,7 +320,8 @@ connector-written provenance keys below:
 
 The three emitter families diverge here:
 
-- **openai-v2 / util-genai**: util-genai 1.1b0 emits a
+- **openai-v2 / util-genai**: util-genai 1.1b0 (the version openai-v2 2.4b0
+  works with) emits a
   `gen_ai.client.inference.operation.details` log record per inference when
   `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` is `EVENT_ONLY` or
   `SPAN_AND_EVENT` (or `OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT=true`) and the
@@ -302,7 +329,11 @@ The three emitter families diverge here:
   (`gen_ai.input.messages`, `gen_ai.output.messages`) rides those records.
   The default `NO_CONTENT` mode emits none, and the pinned capture has no
   log records. The attribute matrix above already notes this mode "never
-  reaches this edge."
+  reaches this edge." util-genai 1.4b0 changes this: it emits that event
+  whenever the logger is enabled, at DEBUG severity, ignores
+  `OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT`, and also logs an exception event
+  when an operation fails. Content is still included only under
+  `EVENT_ONLY` or `SPAN_AND_EVENT`.
 - **strands.telemetry**: no OTel logs. The official docs state plainly that
   the Strands SDK uses Python's standard `logging` module (the TypeScript
   SDK likewise uses a plain console/Pino-compatible `Logger` interface) —
@@ -338,7 +369,8 @@ emitter's logs or events signal.
   util-genai 1.1b0 also defines `gen_ai.client.operation.time_to_first_chunk`
   and `gen_ai.client.operation.time_per_output_chunk`, recorded only by
   instrumentations that use its shared stream wrappers; openai-v2 2.4b0 does
-  not, so it never records them.
+  not, so it never records them. util-genai 1.4b0 (genai-openai 1.4b0)
+  renames most of these; see [docs/metrics.md](../metrics.md).
 - **strands.telemetry**: native, in-tree `MetricsClient`. Counters
   `strands.event_loop.cycle_count`, `strands.event_loop.start_cycle`/
   `end_cycle`, `strands.tool.call_count`/`success_count`/`error_count`;
@@ -386,6 +418,13 @@ metrics for any emitter.
   the 1.0b0 entry, #117):
   https://github.com/open-telemetry/opentelemetry-python-genai/tree/8476682703b0b72f107bc3b58998a77dacc0d1d3/util/opentelemetry-util-genai
   (verified 2026-10-19)
+- `opentelemetry-util-genai` and `opentelemetry-instrumentation-genai-openai`
+  1.1b0 through 1.4b0, source and changelogs at the release tags (source
+  review on 2026-12-25, not a wire capture):
+  https://github.com/open-telemetry/opentelemetry-python-genai/tree/012ae263f09669f2e01f8a73040ca3cade30c87b
+  (1.4b0),
+  https://github.com/open-telemetry/opentelemetry-python-genai/tree/14c76fee1a5270d194bfada07f711352a2d3aa4d
+  (1.2b0, first release with the per-package scope name)
 - Strands Agents 1.61.1 telemetry source (`tracer.py`, `metrics.py`,
   `metrics_constants.py`; TS `strands-ts/src/telemetry/meter.ts`):
   https://github.com/strands-agents/sdk-python/tree/5cb880559e5ed88bd55de2779e72d060020f756b/strands-py/src/strands/telemetry

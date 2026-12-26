@@ -43,7 +43,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **Kilo** | native (token content stripped) | native | none | not supported |
 | **Hermes** | native, gateway-health scope only | native, same scope limit | native, same scope limit (16 gauges) | not supported |
 | **Strands Agents SDK** | native | none | native | traces (GenAI edge) |
-| **openai-v2 / util-genai** | native | opt-in content-capture log-event mode | native (GenAI-semconv histograms) | traces (GenAI edge) |
+| **openai-v2 / util-genai** | native | inference log events (opt-in in util-genai 1.1b0; on with an enabled logger in 1.4b0) | native (GenAI-semconv histograms) | traces (GenAI edge) |
 | **Antigravity CLI (`agy`)** | via `Stop` hook only (no built-in exporter) | none | none | traces (GenAI edge, `antigravity.otel`) |
 
 There is no metrics connector edge: metrics pass through any pipeline
