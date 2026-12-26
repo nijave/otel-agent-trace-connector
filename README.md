@@ -34,7 +34,9 @@ OCB-built distribution for coding-agent traces:
   the per-request cost and API failure status the traces wire lacks.
 - **GenAI semconv sources:** normalizes native traces from
   `opentelemetry-instrumentation-openai-v2` (legacy and latest semconv
-  spellings; util-genai ≥ 1.0b0 ignores `OTEL_SEMCONV_STABILITY_OPT_IN`),
+  spellings; util-genai ≥ 1.0b0 ignores `OTEL_SEMCONV_STABILITY_OPT_IN`;
+  the renamed `opentelemetry-instrumentation-genai-openai` 1.2b0 and later is
+  not claimed yet),
   direct `opentelemetry-util-genai` users, and the Strands Agents SDK into
   the same canonical vocabulary, stripping prompt/completion/tool content
   from canonical output.

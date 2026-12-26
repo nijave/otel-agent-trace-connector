@@ -151,6 +151,28 @@ util-genai handler (checked 2026-10-19; see
 [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md)). The default
 mode below now requires util-genai older than 1.0b0 without the opt-in.
 
+Check of 2026-12-25 (source review, not a wire capture): openai-v2 2.4b0 only
+imports with util-genai 1.1b0 or older. The tables below describe that pair.
+[util-genai 1.4b0](https://github.com/open-telemetry/opentelemetry-python-genai/blob/012ae263f09669f2e01f8a73040ca3cade30c87b/util/opentelemetry-util-genai/src/opentelemetry/util/genai/_instruments.py),
+which `opentelemetry-instrumentation-genai-openai` 1.4b0 requires, no longer
+creates `gen_ai.client.token.usage` and defines these instruments:
+
+- Durations (s): `gen_ai.client.inference.duration`,
+  `gen_ai.client.embeddings.duration`, `gen_ai.client.invoke_agent.duration`,
+  `gen_ai.client.operation.duration` (operations without their own metric),
+  `gen_ai.execute_tool.duration`, `gen_ai.retrieval.duration`,
+  `gen_ai.invoke_agent.duration`.
+- Token histograms: `gen_ai.client.inference.operation.input_tokens`,
+  `gen_ai.client.inference.operation.output_tokens`,
+  `gen_ai.client.embeddings.operation.input_tokens`.
+- Token counters: `gen_ai.client.inference.usage.` plus `input_tokens`,
+  `output_tokens`, `cache_read.input_tokens`, `cache_write.input_tokens` or
+  `reasoning.output_tokens`.
+- Streaming (s): `gen_ai.client.inference.time_to_first_chunk`,
+  `gen_ai.client.inference.time_per_output_chunk`.
+- Agent call counts: `gen_ai.invoke_agent.inference_calls`,
+  `gen_ai.invoke_agent.tool_calls`.
+
 ### Default mode (Source)
 
 The table records the semconv v1.30.0 spellings this mode pins to; the current
@@ -462,7 +484,7 @@ layer).
 - openai-v2 instrumentation:
   https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2
 - util-genai:
-  https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/util/opentelemetry-util-genai
+  https://github.com/open-telemetry/opentelemetry-python-genai/tree/main/util/opentelemetry-util-genai
 - GenAI semconv metrics: https://github.com/open-telemetry/semantic-conventions-genai
 - Strands metrics: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/metrics/
   and https://github.com/strands-agents/harness-sdk/tree/python/v1.71.0/strands-py/src/strands/telemetry
