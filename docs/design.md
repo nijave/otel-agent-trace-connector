@@ -935,12 +935,13 @@ Normal verification prepares and compiles the E2E, but the automated test comman
 does not invoke it.
 
 The Claude Code E2E uses its own Compose file (`compose.e2e-claude.yaml`) that
-defines only the Claude agent, so it cannot accidentally require or consume the
-Codex credential. It reaches z.ai's Anthropic-compatible endpoint via
-`ANTHROPIC_BASE_URL`, and the container receives exactly one credential:
-`ANTHROPIC_AUTH_TOKEN`. `ANTHROPIC_API_KEY` is never set, so it cannot shadow the
-auth token, and the Compose `environment:` block remains an allowlist of what
-reaches the container. GLM models map onto Claude Code's model tiers. It
+defines only the Claude agent, so it cannot accidentally require another stack's
+settings. It points Claude Code at OpenCode Go's
+Anthropic-compatible endpoint through `ANTHROPIC_BASE_URL`, and the container
+receives one credential: `ANTHROPIC_API_KEY`, filled from `OPENCODE_API_KEY`.
+The Compose `environment:` block remains an allowlist of what reaches the
+container. One Go model (default `claude-haiku-5-5`) maps onto all of Claude
+Code's model tiers. It
 runs the current pinned Claude Code release in bare print mode with only Bash
 exposed, explicit tool approval, bounded turns, a hard dollar ceiling, and no
 session persistence. Claude exports only beta traces; content-bearing telemetry
@@ -950,17 +951,16 @@ spans.
 
 The openai-adhoc E2E uses a pinned Python image with pinned `openai`,
 `opentelemetry-instrumentation-openai-v2`, SDK, and OTLP exporter packages. A
-small ad-hoc agent script makes one chat-completions call to z.ai's
-OpenAI-compatible endpoint and
-force-flushes. It runs once, under service name `openai-adhoc`: the pinned
+small ad-hoc agent script makes one chat-completions call to OpenRouter's
+OpenAI-compatible endpoint (overridable) and force-flushes. It runs once, under service name `openai-adhoc`: the pinned
 util-genai (1.1b0) ignores `OTEL_SEMCONV_STABILITY_OPT_IN`, so the optional
 second run of an earlier revision emitted byte-identical spans and proved
 nothing. Validation: one normalized rootless `chat` span, provider `openai`,
 usage tokens, no content keys.
 
 The Strands E2E uses a pinned `strands-agents` image with its
-OpenAI-compatible model provider pointed at z.ai and one harmless tool the
-prompt forces. Validation: untouched native tree in raw output, normalized
+OpenAI-compatible model provider pointed at OpenRouter (overridable) and one
+harmless tool the prompt forces. Validation: untouched native tree in raw output, normalized
 `invoke_agent`/`chat`/`execute_tool` in canonical output, content present in
 raw and absent in canonical.
 
@@ -973,7 +973,7 @@ finalized by timeout, eviction or supersession is incomplete by design; validati
 so tries every candidate root and fails only when none of them validates.
 
 CI never runs any paid E2E. It compiles their runners and validator, builds
-every image including the responses-proxy, validates both Compose graphs and
+every image, validates the Compose graphs and
 Collector configurations, asserts the credential split described above, and runs
 normal plus race-enabled tests. Tags release by GoReleaser after OCB
 generates the custom Collector main package; release output stays separate

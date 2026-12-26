@@ -9,6 +9,8 @@ evidence, and the summary marks which harnesses the connector sorts today.
 Research refreshed 2026-08-20 against primary sources (official docs and the
 harnesses' own source trees). Provider schemas are not stable APIs; treat the
 attribute names below as snapshots, not contracts.
+On 2026-12-25 a source and docs review (not a wire capture) updated the
+harness entries; [follow-ups.md](follow-ups.md) lists what it left open.
 
 Separate documents track what each supported harness emits after
 normalization: [docs/canonical-attributes.md](canonical-attributes.md) holds

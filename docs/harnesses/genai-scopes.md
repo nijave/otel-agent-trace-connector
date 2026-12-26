@@ -19,11 +19,11 @@ and the policy behind it.
 | Metrics | native (GenAI-semconv histograms) | native (in-tree `MetricsClient`) | native (runtime and VS Code Local harness) | none |
 
 Connector support for all four emitter families: traces edge (see
-[docs/otel-signals.md](../otel-signals.md)). Last verified: Traces, Logs and
-Metrics 2026-10-19 (Copilot CLI 1.0.100, strands-agents 1.61.1,
-opentelemetry-instrumentation-openai-v2 2.4b0 with opentelemetry-util-genai
-1.1b0; `agy` 1.5.19 wire inspection 2026-11-28, `agy` 1.6.4 docs-only review
-2026-12-25; see Sources).
+[docs/otel-signals.md](../otel-signals.md)). Last wire verification: Copilot
+CLI 1.0.100, strands-agents 1.61.1 and opentelemetry-instrumentation-openai-v2
+2.4b0 with opentelemetry-util-genai 1.1b0 (2026-10-19); `agy` 1.5.19
+(2026-11-28). Newer versions had a source and docs review only on 2026-12-25;
+see Sources and [open follow-ups](../follow-ups.md).
 
 ## Traces
 
