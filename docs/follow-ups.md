@@ -2,33 +2,37 @@
 
 Status as of 2026-12-25. The audit (PRs #149 to #161) reviewed source and
 official docs; it made no live wire capture unless a line says so. Verify an
-item before you act on it, and delete it here when it is done.
+item before you act on it, and delete it here when it is done. PRs #162 and
+#164 to #166 fixed the Pi content leaks, Claude Code `api_error` span ID
+collisions, and Pi compaction usage and unknown cost.
 
 ## Fixes in progress
 
-| Problem | Where | State |
-| --- | --- | --- |
-| Pi tool arguments reach `coding_agent.source.event` when `includePayloads` is on | PR #162 | Open. Live e2e passed through OpenRouter, not `opencode-go`, with payloads off |
-| `github.copilot.cost` is a billing multiplier but is mapped to `coding_agent.usage.cost` | branch `fix/copilot-cost-not-money` | No PR: live e2es not run. Spans already exported may hold multipliers as cost |
-| `opentelemetry.instrumentation.genai.openai` (1.2b0+) is not claimed | branch `fix/genai-openai-scope` | No PR: live e2es not run |
-| OpenCode 2.x (scope `effect`) produces no canonical spans | branch `fix/opencode-2x` | No PR: live e2e not run. In the branch, 2.x chat spans carry no usage (it is on the `invoke_agent` span), and no live stack runs 2.x |
-| `gen_ai.usage.input_tokens` includes cache tokens for some sources and excludes them for others | branch `fix/input-tokens-include-cache` | No PR: live e2es not run. Makes all edges cache-inclusive, as the GenAI semconv does |
+Each branch is pushed without a PR, waiting for its live e2es, and needs
+`main` merged into it.
+
+| Problem | Branch |
+| --- | --- |
+| `gen_ai.usage.input_tokens` includes cache tokens for some sources and excludes them for others | `fix/input-tokens-include-cache` |
+| `github.copilot.cost` is a billing multiplier but is mapped to `coding_agent.usage.cost`. Spans already exported may hold multipliers as cost | `fix/copilot-cost-not-money` |
+| `opentelemetry.instrumentation.genai.openai` (1.2b0+) is not claimed | `fix/genai-openai-scope` |
+| OpenCode 2.x (scope `effect`) produces no canonical spans. In the branch, 2.x chat spans carry no usage (it is on the `invoke_agent` span), and no live stack runs 2.x | `fix/opencode-2x` |
 
 ## Code follow-ups
 
 - **Pi**
-  - A failed tool's result text can reach canonical output through the span
-    status message, even with `includePayloads` off (source review). Other edges
-    also pass status messages through.
-  - Auxiliary spans (compaction, branch summary, tool-internal usage) are
-    dropped with their usage and cost.
-  - A cost of `0` with `costSource: unknown` is mapped as a real `0`.
+  - `Tool LLM Usage` spans are dropped. Mapping them could double count
+    subagent usage (source review), and dropping them loses nested calls that
+    nothing else traces.
   - Dropping the `subagent …` span can leave children with a missing parent.
 - **Claude Code**
   - `claudelogs` does not map `parent_agent_id`.
   - Logs put `request_id` in `gen_ai.response.id`; traces carry the message ID.
-  - Logs can emit several chat spans per request and spans for background
-    checks. Check for span ID collisions.
+  - A failure logged as both `api_request` and `api_error` gives two chat
+    spans.
+  - Some `api_error` records have no `request_id` and are dropped.
+  - Background requests (`model_validation`, `quota_check`,
+    `verify_api_key`) were not probed for chat spans.
 - **Cursor**
   - `cloud_agent.project_invite` and `cloud_agent.environment_build` events lose
     their kind suffix.
@@ -41,13 +45,18 @@ item before you act on it, and delete it here when it is done.
 - **Copilot:** `TestGenAINormalizerClaimsCopilotChatFlavor` uses a scope and
   `service.name` pair that the extension does not produce by default.
 
+- **All edges:** link attributes, scope attributes and span event names pass
+  through unfiltered on some edges. No emitter is known to put content there.
+
 ## Decisions for a maintainer
 
-- Input tokens: the Cursor change in `fix/input-tokens-include-cache` is
-  inferred. If Cursor's export already includes cache tokens, it double counts.
-  Strands' Anthropic provider before 1.58 still sends an uncached count. Cost
-  queries that add cache counters to `input_tokens` will double count, and
-  stored data keeps the old mixed meaning.
+- Cursor does not say whether its exported `input_tokens` includes cache
+  tokens. `fix/input-tokens-include-cache` leaves that edge unchanged. The
+  same branch cannot correct Strands' Anthropic provider before 1.58. Cost
+  queries that add cache counters to `input_tokens` will double count once it
+  merges, and stored data keeps the old mixed meaning.
+- Should failed and cancelled Claude Code `api_request` spans have status
+  Error? `request_status` is dropped, so they are Unset.
 - Claim the VS Code Copilot Chat Local harness scope (`copilot-chat`)?
 - Support the Strands TypeScript and Rust SDKs, whose scope is the service name?
 - Support Hermes through NeMo Relay (generic scope `opentelemetry`)?
@@ -78,9 +87,13 @@ util-genai 1.4b0.
 
 ## Not verified
 
+- **Paid e2es on 2026-12-25** ran through OpenRouter, so the `opencode-go`
+  provider paths were not exercised. No live run had a failed tool or model
+  call, so error-text stripping rests on a replayed capture and unit tests.
 - **Claude Code:** the monitoring docs and changelog disagree on
   `gen_ai.usage.*` and `gen_ai.response.id`; whether traces carry cost; whether
   retries share a `request_id`.
+- **Security:** Dependabot alert 25 (moderate) was not examined.
 - **Antigravity:** transcript fields and hook behavior on 1.6.4.
 - **Copilot:** when `gen_ai.usage.text.*` and `image.*` appear; whether `plan`
   and `vscode.agent_host.session` spans leave missing parents; `http://` export
