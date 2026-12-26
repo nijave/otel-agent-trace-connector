@@ -44,7 +44,7 @@ Each entry carries a sourcing marker:
 | **Strands** | counters + histograms | Source | TS SDK diverges from Python |
 | **Cline** | 30+ instruments | Source (legacy branch) | `main` emits logs instead |
 | **Cursor** | 3 delta sums | Docs | resource attrs, not datapoint attrs |
-| **Hermes** | 16 gauges | Source | gateway health only |
+| **Hermes** | 20 gauges + Relay metrics | Source | gauges are gateway health only |
 | **Pi** | counters + histograms | Source | extension, no model label |
 | **OpenCode plugin** | counters + histograms | Source | `@devtheops` extension |
 | **Kilo** | none | n/a | traces + logs only |
@@ -277,13 +277,19 @@ see [docs/harnesses/cursor.md](harnesses/cursor.md)).
 
 ## Hermes
 
-Verified from source (tarball of `main`): `agent/monitoring/gateway_health.py`,
-`gateway_health_export.py`, `cron_health.py`. The only OTel instrument creation
-in the tree is `meter.create_observable_gauge(...)`; all 16 metrics are
-observable gauges, no counters/histograms.
+Verified from source at
+[v1.1.1](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/monitoring/gateway_health_export.py) on 2026-12-25 (source
+review, not a wire capture): `agent/monitoring/gateway_health.py`,
+`gateway_health_export.py`, `cron_health.py`, `memory_health.py`. The only
+OTel instrument creation in the Hermes tree is
+`meter.create_observable_gauge(...)` under meter `hermes.gateway.health`; all
+20 metrics are observable gauges. They export only when
+`monitoring.gateway_health_export` and `monitoring.export.otlp` are enabled
+with an endpoint.
 
-**Base attribute set** (all gateway/platform metrics): `service.instance.id`
-(sha256 hashed), `service.version`, `hermes.supervision_mode`
+**Base attribute set** (gateway, platform, and memory metrics):
+`service.instance.id` (sha256 hashed), `service.version`,
+`hermes.supervision_mode`
 (systemd|s6|container|launchd|manual|unknown).
 
 | Metric | Type | Attributes |
@@ -304,14 +310,28 @@ observable gauges, no counters/histograms.
 | `hermes.cron.jobs.enabled` | gauge | none (`{}`) |
 | `hermes.cron.jobs.running` | gauge | none (`{}`) |
 | `hermes.cron.jobs.overdue` | gauge | none (`{}`) |
+| `hermes.cron.store.writable` | gauge | none (`{}`) |
+| `hermes.cron.store.skipped_runs` | gauge | none (`{}`) |
+| `hermes.gateway.previous_exit` | gauge | base + `hermes.previous_exit` (none/unclean/suspected_oom/oom_kill_host/watchdog/watchdog_memory_starved/oom_kill_cgroup/unknown; value always 1) |
+| `hermes.gateway.memory_pressure` | gauge | base + `hermes.memory_pressure` (ok/elevated/critical/unknown; value always 1) |
 
-Resource attributes (all 16 gauges): `service.name`="hermes-gateway",
+`hermes.platform.*` series exist only for platforms in the gateway's runtime
+status. The two cron age gauges are absent when the ticker has no timestamp.
+Every group is fail-open, so a gauge is absent when its source cannot be read.
+
+Resource attributes (all 20 gauges): `service.name`="hermes-gateway",
 `service.instance.id`, `telemetry.scope`="gateway_health", plus
 config-supplied allowlisted keys (`service.namespace`, `service.version`,
 `deployment.environment.name`, `cloud.provider`, `cloud.platform`,
-`cloud.region`). The `profile` value enters `_base_attrs` but is deliberately
-not exported. The `hermes_cli/observability/shared_metrics.py` counters are
-SQLite-backed JSON packages, not OTel instruments.
+`cloud.region`). The profile name is not exported. The
+`hermes_cli/observability/` shared metrics are a separate, non-OTel usage
+package.
+
+The bundled NeMo Relay exporter is a second metrics source. It exports metric
+marks, plus a `gen_ai.client.operation.time_to_first_chunk` histogram for
+streamed model calls with a known provider
+([otel_metrics.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel_metrics.rs)). See
+[docs/harnesses.md](harnesses.md#hermes) for how to enable it.
 
 ## Pi
 
@@ -428,7 +448,9 @@ layer).
 - Cline telemetry source: https://github.com/cline/cline/blob/main/src/services/telemetry
 - Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
   (resource attributes — checked 2026-10-19)
-- Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)
+- Hermes Agent v1.1.1: https://github.com/NousResearch/hermes-agent/tree/v1.1.1
+  (agent/monitoring/); NeMo Relay 1.0.0:
+  https://github.com/NVIDIA/NeMo-Relay/tree/1.0.0 — checked 2026-12-25
 - Pi extension: https://github.com/mprokopov/pi-otel-telemetry
 - OpenCode plugin: https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.0.1/README.md
   (v2.0.1 — checked 2026-10-19)

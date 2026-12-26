@@ -35,7 +35,7 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | **Pi** | traces (via extensions) | yes | **yes, real `cwd` path** | via extensions | yes (traces edge, `@amaster.ai/pi-telemetry`) |
 | **Kilo** | traces + logs | thin (removed from AI SDK spans) | no (SQLite only) | no | no |
 | **Cursor** | metrics + logs (native, Enterprise beta) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
-| **Hermes** | traces + metrics + logs (gateway health only) | no (plugin only) | no | yes, health gauges only | no |
+| **Hermes** | native traces + metrics + logs: gateway health, plus agent telemetry through bundled NeMo Relay (opt-in) | yes, Relay LLM spans (opt-in) | working directory only (Relay `openinference`/`full` spans); no repo | yes (health gauges; Relay metrics) | no |
 | **OpenCode** | traces + logs (native, new) | yes (native spans, no cost) | no (plugins add it) | via plugins | yes (traces edge) |
 | **OpenHands** | traces (native) | yes (LLM spans; streamed completions carry none) | no (pass it yourself) | no | yes (traces edge) |
 | **Antigravity CLI (`agy`)** | traces (via `Stop` hook reading `transcript.jsonl`) | yes (input, output, cache_read; no cache_write/reasoning/cost) | repository name canonical (`vcs.repository.name`); cwd/branch/revision/url raw-only via hook resource attrs | no | yes (traces edge, `antigravity.otel`) |
@@ -193,30 +193,85 @@ messaging-gateway agent** (`github.com/NousResearch/hermes-agent`, Python),
 distinct from the Hermes 3/4 model families. It tops OpenRouter token-volume
 rankings (~17T+ tokens).
 
-Hermes **does** have native in-tree OpenTelemetry, but it's **scoped to gateway
-service-health/diagnostics only** and deliberately excludes token usage, LLM
-calls, agent/session/tool spans, and repo/workspace identity.
+Last verified 2026-12-25 against Hermes Agent v1.1.1, NeMo Relay 1.0.0 (the
+version v1.1.1 locks), and hermes-otel 2.1.1. This was a source and docs
+review, not a wire capture.
 
-**In-tree OTel** (verified from `agent/monitoring/` source): emits
-`hermes.gateway_health`, `hermes.gateway_diagnostic`, `hermes.cron_execution`
-spans plus `hermes.*` gauges and logs. OTLP/HTTP only, opt-in via
-`pip install 'hermes-agent[otlp]'`, configured under `monitoring.export.otlp` in
-`config.yaml`. Source is explicit: *"no prompts, messages, tool args/results,
-session history, or usage analytics."* Redaction strips PII and paths.
+Hermes has two separate native OTel paths, both opt-in, plus third-party
+plugins.
 
-**Token usage — not in-tree.** Token data lives on Hermes's lifecycle hooks
-(`post_api_request` carries a `usage` dict), consumed only by plugins. The
-de-facto plugin **`briancaffey/hermes-otel`** emits `agent → skill → llm → api →
-tool` span trees with tokens under dual conventions:
-`gen_ai.usage.input_tokens`/`output_tokens`/`cache_read`/`cache_creation`/
-`reasoning` **and** `llm.token_count.*`. Cost is a separate plugin
-(`nujovich/hermes-telemetry`, SQLite, not OTel-native).
+**Gateway monitoring** (`agent/monitoring/`) covers gateway service health
+and diagnostics only
+([source](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/monitoring/events.py),
+[docs](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/developer-guide/gateway-monitoring.md)):
 
-**Project/repo identity — absent.** Neither in-tree OTel nor the main plugin
-emits a repo, working directory, or project. Closest are operator-set
-`project_name`/resource tags, gateway sender `user.id`, and tool-touched file
-paths. Maintainer policy (PR #9596 closed as not-planned) keeps observability
-backends as standalone plugins, not core.
+- Spans `hermes.gateway_health` and `hermes.cron_execution`, scope
+  `hermes.monitoring`.
+- Logs for `gateway_diagnostic` events, with a constant body.
+- `hermes.*` gauges (see [docs/metrics.md](metrics.md#hermes)).
+- OTLP/HTTP. It needs `monitoring.gateway_health_export.enabled`,
+  `monitoring.export.otlp.enabled`, and `monitoring.export.otlp.endpoint` in
+  `config.yaml`. The OTel SDK is the `otlp` extra, installed on first use when
+  policy permits.
+
+It carries no prompts, messages, tool arguments or results, session history,
+usage analytics, or tokens.
+
+**NeMo Relay** records the agent conversation path: sessions, turns, model
+calls, tool calls, and delegated agents
+([Hermes docs](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/integrations/nemo-relay.md)). Hermes
+installs `nemo-relay` only on Python 3.14, on macOS arm64, Linux x86_64 or
+ARM64, and Windows x86_64 or ARM64
+([pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/pyproject.toml)). Export needs an enabled
+`observability` component in a Relay `plugins.toml` (user or system file, or
+`HERMES_NEMO_RELAY_PLUGINS_TOML`). With that component active, a set
+`OTEL_EXPORTER_OTLP_ENDPOINT` (or per-signal variant) also starts export
+without an endpoint block, with prompt and response messages on the spans
+([Hermes docs](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/developer-guide/relay-shared-metrics.md)).
+
+- Trace projections: `gen_ai`, `openinference`, and `full`. The default
+  instrumentation scope is `opentelemetry`
+  ([plugin.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/plugin.rs)).
+- `gen_ai` spans are `invoke_agent`, `chat`, and `execute_tool`, with
+  `gen_ai.conversation.id`
+  ([otel_genai.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel_genai.rs)).
+- Relay also exports OTLP logs (from its marks) and OTLP metrics (from metric
+  marks, plus `gen_ai.client.operation.time_to_first_chunk` for streamed
+  calls). It has no `gen_ai.client.token.usage` metric.
+- Relay skips managed recording for a later overlapping turn in one session
+  and for a model or tool call nested inside an active managed callback.
+
+**Token usage — yes, through Relay.** `gen_ai` model spans carry
+`gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens`,
+`cache_write.input_tokens`, and `reasoning.output_tokens`, each only when the
+provider reports it
+([otel_genai.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel_genai.rs)). Routes other than OpenAI Chat
+Completions, OpenAI Responses, and Anthropic Messages can lack normalized
+model fields. The gateway monitoring path has no token data.
+
+**Plugins.** Token data is also on Hermes's lifecycle hooks
+(`post_api_request` carries a `usage` dict). Hermes's plugin catalog lists
+**`briancaffey/hermes-otel`** (`hermes plugins install hermes_otel`, Hermes
+0.21 or later), which exports traces, metrics, and logs. It uses Relay's span
+names (`invoke_agent hermes.session` → `hermes.turn` → `chat …` /
+`execute_tool …`), under scope `hermes-otel-plugin`, with `gen_ai.usage.*` and
+`llm.token_count.*` tokens and `hermes.cost.*` cost
+([README](https://github.com/briancaffey/hermes-otel/blob/hermes-otel-v2.1.1/README.md),
+[semconv.py](https://github.com/briancaffey/hermes-otel/blob/hermes-otel-v2.1.1/hermes_otel/semconv.py)). Its content capture is `full` by
+default. `nujovich/hermes-telemetry` records tokens and cost to SQLite, not
+OTel.
+
+**Project/repo identity — working directory only.** Relay scopes the session
+and turn with `{"cwd": ...}` input when Hermes knows the logical working
+directory
+([relay_cwd.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/relay_cwd.py)). The `openinference` and `full`
+projections put it on those spans as `nemo_relay.start.input.cwd`
+([openinference.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/openinference.rs), [otel.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel.rs)); the
+`gen_ai` projection does not. Neither Relay nor hermes-otel emits a repository
+name, branch, or remote URL. The gateway monitoring path emits none of these.
+
+Maintainer policy (PR #9596 closed as not-planned) keeps integrations with
+external observability backends as standalone plugins, not core.
 
 ## OpenCode
 
@@ -350,10 +405,13 @@ noted.
 - **Cursor** — Enterprise beta, server-side: `cursor.token.usage` (by
   `cursor.token.type`), `cursor.tool.calls` (by `cursor.tool.kind`),
   `cursor.cost.usage`. Delta temporality. Metrics + logs only, no traces.
-- **Hermes** — gauges only, gateway/cron health: `hermes.gateway.up/state/busy/
-  drainable/active_agents/background_work/background_delegations/
-  restart_requested`, `hermes.platform.up/degraded`, cron scheduler gauges. No
-  token/cost/usage metrics.
+- **Hermes** — gateway monitoring records gauges only:
+  `hermes.gateway.up/state/busy/drainable/active_agents/background_work/
+  background_delegations/restart_requested/previous_exit/memory_pressure`,
+  `hermes.platform.up/degraded`, and cron scheduler and store gauges, with no
+  token, cost, or usage metrics. The bundled NeMo Relay exporter adds
+  `gen_ai.client.operation.time_to_first_chunk` and metric marks (checked
+  2026-12-25; see [Hermes](#hermes)).
 
 **No native OTel metrics:**
 - **Kilo** — native OTLP traces + logs only; internal telemetry goes to PostHog.
@@ -455,8 +513,9 @@ either.
   semantics. Traces and repo identity come only from hook tooling
   (opentelemetry-hooks/cursorscope), whose `gen_ai.*` scopes would need the
   allowlist extension.
-- **Hermes** exposes neither token usage nor repo identity in-tree; both require
-  plugins, so it's the weakest fit of the group.
+- **Hermes** can export token usage in-tree through NeMo Relay, under the
+  generic scope `opentelemetry`, which the GenAI edge does not claim. It has no
+  repo identity (checked 2026-12-25; see [Hermes](#hermes)).
 
 The third-party `o11y-dev/opentelemetry-hooks` project already normalizes
 Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, and
@@ -482,8 +541,10 @@ candidate.
 - Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
 - Cursor hook tooling: https://github.com/o11y-dev/opentelemetry-hooks,
   https://github.com/last9/cursorscope, https://github.com/openlit/openlit
-- Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)
-- Hermes OTel plugin (tokens): https://github.com/briancaffey/hermes-otel
+- Hermes Agent v1.1.1: https://github.com/NousResearch/hermes-agent/tree/v1.1.1
+  (agent/monitoring/, agent/relay_runtime.py, agent/relay_cwd.py)
+- NeMo Relay 1.0.0: https://github.com/NVIDIA/NeMo-Relay/tree/1.0.0
+- Hermes OTel plugin 2.1.1: https://github.com/briancaffey/hermes-otel/tree/hermes-otel-v2.1.1
 - Hermes rejected in-tree OTel PR (policy): https://github.com/NousResearch/hermes-agent/pull/9596
 - Cross-harness OTel normalization: https://github.com/o11y-dev/opentelemetry-hooks
 - OpenCode: https://github.com/anomalyco/opencode (formerly `sst/opencode`);
