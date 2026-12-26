@@ -16,16 +16,17 @@ OCB-built distribution for coding-agent traces:
   per user turn; with `otel.trace_exporter` set, its native spans normalize
   through the traces edge too.
 - **Cursor:** correlates native `cursor.telemetry` OTLP logs (Enterprise
-  beta, metrics + logs only) into one canonical trace per activity burst,
+  plan, metrics + logs only) into one canonical trace per activity burst,
   keyed on `cursor.conversation.id`. Chat spans carry per-request token
-  usage; the wire reports tool calls only as metrics without correlation
-  IDs, so canonical traces have no `execute_tool` children.
-- **OpenCode:** renames its native Vercel AI SDK spans (`ai.streamText`,
+  usage; only Grok Bot tool calls arrive as log records the edge reads, so
+  only Grok Bot traces have `execute_tool` children.
+- **OpenCode** (1.x): renames its native Vercel AI SDK spans (`ai.streamText`,
   `ai.streamText.doStream`, `ai.toolCall`) into one `invoke_agent opencode`
   canonical trace per model step, dropping internal instrumentation spans and
   all content attributes.
-- **GitHub Copilot:** normalizes native GenAI-semconv traces from Copilot CLI
-  and VS Code Chat (`invoke_agent`/`chat`/`execute_tool`) through the shared
+- **GitHub Copilot:** normalizes native GenAI-semconv traces
+  (`invoke_agent`/`chat`/`execute_tool`) from the Copilot runtime (CLI, app, VS
+  Code Agent Host; not the VS Code Local harness) through the shared
   GenAI-semconv edge
 - **Claude Code:** preserves its native span hierarchy and normalizes the
   interaction, LLM, and tool span names and attributes into the same canonical
@@ -35,7 +36,8 @@ OCB-built distribution for coding-agent traces:
 - **GenAI semconv sources:** normalizes native traces from
   `opentelemetry-instrumentation-openai-v2` (legacy and latest semconv
   spellings; util-genai ≥ 1.0b0 ignores `OTEL_SEMCONV_STABILITY_OPT_IN`),
-  its rename `opentelemetry-instrumentation-genai-openai`, direct `opentelemetry-util-genai` users, and the Strands Agents SDK into
+  its rename `opentelemetry-instrumentation-genai-openai`,
+  direct `opentelemetry-util-genai` users, and the Strands Agents SDK into
   the same canonical vocabulary, stripping prompt/completion/tool content
   from canonical output.
 - **Pi:** normalizes native traces emitted by the
@@ -90,13 +92,13 @@ automatic. No per-source connector setting exists.
 | --- | --- | --- | --- |
 | Codex | logs | log records whose `event.name` starts with `codex.` | `[otel]` block in user-level `~/.codex/config.toml` |
 | Codex (native traces) | traces | resource groups whose scope equals `service.name` and hold a Codex marker span (`session_task.*`, a `codex.*` attribute, or a `codex.tool_result` event) | `trace_exporter` in the same `[otel]` block |
-| Cursor | logs | instrumentation scope starting with `cursor.telemetry` | Team Settings → OpenTelemetry Export (Enterprise beta), OTLP/HTTP to `/v1/logs` |
+| Cursor | logs | instrumentation scope starting with `cursor.telemetry` | Team Settings → OpenTelemetry Export (Enterprise plan), OTLP/HTTP to `/v1/logs` |
 | Claude Code | traces | span names starting with `claude_code.` | telemetry env vars with beta trace flag (below) |
 | Claude Code (chats from logs) | logs | `com.anthropic.claude_code.events` records with `event.name` `api_request` or `api_error`, when `claude_code.chat_source: logs` | same telemetry env vars plus `OTEL_LOGS_EXPORTER=otlp` |
-| OpenCode | traces | instrumentation scope named exactly `opencode` | `experimental.openTelemetry: true` plus OTLP endpoint env vars |
+| OpenCode | traces | instrumentation scope named exactly `opencode` | `experimental.openTelemetry: true` plus OTLP endpoint env vars (OpenCode 1.x only) |
 | GitHub Copilot | traces | instrumentation scope starting with `github.copilot` (GenAI-semconv edge) | `COPILOT_OTEL_ENABLED=true` or set `OTEL_EXPORTER_OTLP_ENDPOINT`; OTLP/HTTP or file exporter (`COPILOT_OTEL_FILE_EXPORTER_PATH`) |
 | openai-v2 / util-genai agents | traces | instrumentation scope starting with `opentelemetry.instrumentation.openai_v2` or `opentelemetry.util.genai`, or named exactly `opentelemetry.instrumentation.genai.openai` | standard OpenTelemetry SDK env vars |
-| Strands Agents SDK | traces | instrumentation scope starting with `strands.telemetry` | standard OpenTelemetry SDK env vars |
+| Strands Agents SDK (Python) | traces | instrumentation scope starting with `strands.telemetry` | standard OpenTelemetry SDK env vars |
 | Pi | traces | instrumentation scope starting with `@amaster.ai/pi-telemetry`, or resource `telemetry.sdk.name` with the same prefix | install the `@amaster.ai/pi-telemetry` extension and enable its exporter (below) |
 | OpenHands | traces | instrumentation scope `lmnr.tracer` whose spans carry OpenHands marker span names or the `lmnr.association.properties.metadata.is_delegate=true` flag | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` plus `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf` |
 | Antigravity CLI (`agy`) | traces | instrumentation scope starting with `antigravity.otel` (GenAI-semconv edge) | `Stop` hook in `~/.gemini/config/hooks.json` running `examples/antigravity-hook/agy_otel_hook.py` |
@@ -134,12 +136,15 @@ output, and raw API bodies stay out of the raw destination. For
 endpoint/protocol variables) so the `api_request`/`api_error` records reach
 the connector.
 
-OpenCode enables its tracer with `"experimental": {"openTelemetry": true}` in
+OpenCode 1.x enables its tracer with `"experimental": {"openTelemetry": true}` in
 `opencode.json` and exports wherever `OTEL_EXPORTER_OTLP_ENDPOINT` points
 (set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`). The native AI SDK tracer
 ships since `opencode-ai` v1.4.5 (2026-04-15,
 [anomalyco/opencode#22526](https://github.com/anomalyco/opencode/pull/22526));
-the key is still under `experimental` in 1.19.3 (checked 2026-10-19).
+the key is still under `experimental` in 1.19.6 (checked 2026-12-25).
+OpenCode 2.x (`@opencode/cli`) is not supported: it emits different spans that no
+edge claims (see
+[docs/harnesses/opencode.md](docs/harnesses/opencode.md#opencode-2x-not-claimed)).
 
 Pi has no native OTel surface. Install the
 [`@amaster.ai/pi-telemetry`](https://www.npmjs.com/package/@amaster.ai/pi-telemetry)
@@ -452,8 +457,8 @@ elsewhere should mount their own config over it.
 - [OpenTelemetry Collector connectors](https://opentelemetry.io/docs/collector/components/connector/)
 - [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai)
 - [Codex observability and telemetry](https://developers.openai.com/codex/config-advanced#observability-and-telemetry)
-- [Cursor OpenTelemetry Export](https://cursor.com/docs/enterprise/opentelemetry-export)
-- [Cursor OpenTelemetry wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire)
+- [Cursor OpenTelemetry Export](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export)
+- [Cursor OpenTelemetry wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire)
 - [Claude Code monitoring](https://code.claude.com/docs/en/monitoring-usage)
 - [Claude Code third-party endpoints](https://code.claude.com/docs/en/llm-gateway)
 - [OpenCode Go models and providers](https://opencode.ai/docs/providers)
@@ -461,5 +466,5 @@ elsewhere should mount their own config over it.
 - [AWS S3 exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/awss3exporter)
 - [File storage extension](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/extension/storage/filestorage)
 - [opentelemetry-instrumentation-openai-v2](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2)
-- [Strands Agents traces](https://strandsagents.com/docs/user-guide/observability-evaluation/traces/)
+- [Strands Agents traces](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/traces/)
 - [OpenHands SDK observability](https://docs.openhands.dev/sdk/guides/observability)

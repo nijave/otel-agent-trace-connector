@@ -29,13 +29,13 @@ trace vocabulary. It exposes two edges under a single component type,
 - **Codex (logs → traces):** correlates structured `codex.*` OTLP logs into one
   canonical trace per user turn.
 - **Cursor (logs → traces):** correlates native `cursor.telemetry` OTLP logs
-  (Enterprise beta, metrics + logs only) into one canonical trace per activity
+  (Enterprise plan, metrics + logs only) into one canonical trace per activity
   burst, keyed on `cursor.conversation.id`. Chat spans carry per-request token
-  usage; the wire reports tool calls only as metrics without correlation IDs,
-  so canonical traces have no `execute_tool` children. Cursor exports
+  usage; only Grok Bot tool calls arrive as log records the edge reads, so
+  only Grok Bot traces have `execute_tool` children. Cursor exports
   server-side from Team Settings (OTLP/HTTP to `/v1/logs`) — see the
-  [Cursor OpenTelemetry Export documentation](https://cursor.com/docs/enterprise/opentelemetry-export)
-  and its [wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire).
+  [Cursor OpenTelemetry Export documentation](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export)
+  and its [wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire).
 - **OpenCode (traces → traces):** renames native Vercel AI SDK spans
   (`ai.streamText`, `ai.streamText.doStream`, `ai.toolCall`) into one
   `invoke_agent opencode` canonical trace per model step, dropping internal
@@ -45,7 +45,8 @@ trace vocabulary. It exposes two edges under a single component type,
   `github.copilot` through the shared GenAI-semconv edge; spans rename via
   the standard operation table, and capture-gated content never reaches
   output. Per-request `github.copilot.cost` maps to `coding_agent.usage.cost`
-  on chat spans. Other vendor attributes drop under the closed canonical
+  on chat spans (GitHub documents that value as a billing multiplier, not a
+  dollar cost). Other vendor attributes drop under the closed canonical
   vocabulary.
 - **Antigravity CLI (traces → traces):** claims instrumentation scope
   `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py`)

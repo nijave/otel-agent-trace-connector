@@ -30,7 +30,8 @@ exactly this: usage, cost, and performance, uniform across harnesses.
 4. Bound memory and latency under missing, duplicated, delayed, or malformed events.
 5. Keep prompt text, tool arguments, and tool output out of canonical
    output unconditionally; recommended harness defaults keep them off the
-   wire entirely.
+   wire entirely. Wire span status messages and exception messages and
+   stacktraces can hold tool output, so they stay out too.
 6. Package the component independently and compose it into a pinned Collector
    distribution with OCB.
 
@@ -87,7 +88,7 @@ two modes:
   can emit the full `invoke_agent`/`chat`/`execute_tool` vocabulary through
   the same scope.
 
-Strands Agents SDK has a built-in tracer (scope
+The Strands Agents Python SDK has a built-in tracer (scope
 `strands.telemetry.tracer`). Span names are already semconv-shaped:
 `invoke_agent {agent_name}`, `execute_event_loop_cycle`, `chat` (no model
 suffix; model in `gen_ai.request.model`), `execute_tool {tool_name}`,
@@ -113,9 +114,10 @@ its own scope name, `opentelemetry.instrumentation.genai.openai`, which the edge
 claims by exact name (the sibling `openai_agents` package's scope extends it, and
 is not claimed).
 
-Research reflects the Cursor wire reference as of 2026-08-21.
+Research reflects the Cursor wire reference as of 2026-12-25.
 
-Cursor (Anysphere) exports native OTel as an Enterprise-plan beta configured
+Cursor (renamed Grok Build on 2026-11-30, wire names unchanged) exports native
+OTel as an Enterprise-plan feature configured
 server-side in Team Settings: OTLP/HTTP to `<base>/v1/metrics` and
 `<base>/v1/logs`, instrumentation scope `cursor.telemetry`/`0.1.0`,
 metrics and logs only — no distributed traces. Log records carry the
@@ -125,27 +127,30 @@ across retries and Kafka replay), optional `cursor.conversation.id`
 `cursor.usage_event.id` (request-grain join key). Event bodies carry no
 prefix (`api_request`, `api_error`, `api_correction_<kind>`,
 `skill_activated`, `hook_execution_complete`, `plugin_installed`,
-`cloud_agent_*`). Delivery is at-least-once with no ordering guarantee, so
+`cloud_agent_*`, `grok_bot_*`, `security_*`). Delivery is at-least-once with
+no ordering guarantee, so
 corrections can arrive after the requests they amend. No prompt, completion,
 or tool content exists on this wire outside the opt-in `conversation_content`
-family (Cloud Agents and Grok Bot only, off by default), whose body is the
-scrubbed message or tool I/O text and which the [canonical traces synthesized
+family (Cloud Agents, local agents, and Grok Bot; off by default) and the
+scrubbed shell command text on Grok Bot action records. That family's body is
+the scrubbed message or tool I/O text and which the [canonical traces synthesized
 from this signal](harnesses/cursor.md#connector-mapping) decline at parse;
-tool calls appear only as metric datapoints without correlation IDs. See the
-[Cursor OpenTelemetry Export wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire).
+outside Grok Bot Action Recording and that opt-in, tool calls appear only as
+metric datapoints without correlation IDs. See the
+[Cursor OpenTelemetry Export wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire).
 
 Relevant primary sources:
 
 - [Codex advanced configuration](https://developers.openai.com/codex/config-advanced#observability-and-telemetry)
 - [OpenAI Codex telemetry source](https://github.com/openai/codex/tree/main/codex-rs/otel)
-- [Cursor OpenTelemetry Export](https://cursor.com/docs/enterprise/opentelemetry-export)
-- [Cursor OpenTelemetry Export wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire)
+- [Cursor OpenTelemetry Export](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export)
+- [Cursor OpenTelemetry Export wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire)
 - [Claude Code monitoring and native span hierarchy](https://code.claude.com/docs/en/monitoring-usage#traces-beta)
 - [Collector Builder](https://opentelemetry.io/docs/collector/extend/ocb/)
 - [opentelemetry-instrumentation-openai-v2](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2)
-- [opentelemetry-util-genai handler](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/util/opentelemetry-util-genai)
-- [Strands Agents traces documentation](https://strandsagents.com/docs/user-guide/observability-evaluation/traces/)
-- [Strands tracer source](https://github.com/strands-agents/sdk-python)
+- [opentelemetry-util-genai handler](https://github.com/open-telemetry/opentelemetry-python-genai/tree/main/util/opentelemetry-util-genai)
+- [Strands Agents traces documentation](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/traces/)
+- [Strands tracer source](https://github.com/strands-agents/harness-sdk)
 
 ## Component shape
 
@@ -477,7 +482,8 @@ leave status unset, mirroring Codex.
 
 Each `api_request` record becomes one chat span named `chat <model>` (bare
 `chat` when the model attribute is absent). Point spans: the wire reports
-tokens at request grain with no timing, and the connector does not invent
+tokens at request grain, with timing only as an optional `duration_ms` on the
+`grok_bot` surface that the connector does not use, and it does not invent
 durations. Chat spans carry `gen_ai.request.model` and the four token counts.
 
 In-burst `cursor.usage_event.id` joins: an `api_error` sharing a request's
@@ -549,10 +555,10 @@ Scope-name matching, evaluated per scope-spans block:
 | Rule | Matches |
 | --- | --- |
 | `opentelemetry.instrumentation.openai_v2` (prefix) | openai-v2 default mode |
-| `opentelemetry.util.genai` (prefix) | openai-v2 experimental mode and direct util-genai users |
+| `opentelemetry.util.genai` (prefix) | openai-v2 with util-genai 1.0b0 or later (or the opt-in), and direct util-genai users who keep the default scope name |
 | `opentelemetry.instrumentation.genai.openai` (exact) | genai-openai 1.2b0 and later |
 | `strands.telemetry` (prefix) | Strands Agents SDK built-in tracer |
-| `github.copilot` (prefix) | GitHub Copilot CLI and VS Code Copilot Chat |
+| `github.copilot` (prefix) | GitHub Copilot runtime (CLI, app, VS Code Agent Host and extension-hosted sessions) |
 | `antigravity.otel` (prefix) | Antigravity CLI (`agy`) `Stop`-hook exporter |
 
 Within a claimed group, the normalizer retains only spans from matched GenAI
@@ -716,6 +722,7 @@ golden fixtures:
 | `chat-turn` (one per iteration) | `invoke_agent pi` | parent cleared |
 | `llm-generation [lane] [n]` (prefix match) | `chat <model>` | named from `requestedModel` when the wire has it, else `model`; usage maps from the serialized `usage` object (0.1.28) or the flat `usage.*` keys (0.1.9), cache names using the dotted semconv form |
 | `<tool name>` with a `toolName` attribute | `execute_tool <tool>` | tool identity lives in attributes (`toolName`, `toolCallId`); the span name is the bare tool name |
+| `source` = `compaction` / `branch_summary` | `chat` | model calls outside the agent loop; no model unless the span states `requestedModel`. `Tool LLM Usage` drops because it can repeat a subagent's traced usage |
 | `llm-stream` (0.1.28) | — | not a canonical span type: the span and its captured output content drop |
 
 ### Decision record
@@ -731,8 +738,11 @@ golden fixtures:
 - Usage primary source follows the wire: 0.1.28 sends counters only inside a
   serialized `usage` JSON object, older releases send flat `usage.*`
   attributes, and each canonical counter falls back to the flat key when the
-  object omits it. Cost (`usage.cost.total`, the object's `cost` and
-  `cacheWrite1h`) has no canonical counterpart and stays in the raw pipeline.
+  object omits it. The per-request total (the object's `cost.total`, else
+  `usage.cost.total`) maps to `coding_agent.usage.cost` unless `costSource` is
+  `unknown` (an unpriced model, reported as `0`); the per-component
+  costs and `cacheWrite1h` have no canonical counterpart and stay in the raw
+  pipeline.
 - `gen_ai.provider.name` comes from the wire's `provider` attribute when it
   exists (0.1.9). 0.1.28 dropped it and prefixes `model` with the gateway
   instead, so the edge derives the provider only when `model` is exactly
@@ -792,17 +802,19 @@ nests the actual `litellm.completion` span inside it and the wire would
 otherwise carry one call twice; a wrapper with no single inner LLM span in
 the batch stays a `chat` span of its own. The
 root maps `gen_ai.conversation.id` from
-`lmnr.association.properties.session_id`; `user_id` and conversation tags
-are vendor detail outside the vocabulary and stay in the raw pipeline.
+`lmnr.association.properties.session_id` and, when `capture_identity` is on,
+`coding_agent.user.id` from `user_id`; conversation tags are vendor detail
+outside the vocabulary and stay in the raw pipeline.
 
 The normalizer stays stateless like the OpenCode edge: mid-conversation
 exports can arrive before their `conversation` root ends, so such fragments
-get a synthetic root whose span ID derives from SHA-256 of the trace ID.
-Delegates run their own sessions, so they arrive as sibling traces sharing
-the conversation id rather than as descendants. The delegate metadata flag
-serves claiming only, and the remaining linkage detail (task id, subagent
-type, parent session id) stays in the raw pipeline; downstream consumers
-reconstruct delegation through the shared conversation id.
+get a synthetic root whose span ID derives from SHA-256 of the trace ID and the
+fragment's time bounds. Delegates run their own conversations, so they arrive
+as sibling traces rather than as descendants. The delegate metadata flag serves
+claiming only. The delegate's root maps the subagent type to `gen_ai.agent.id`
+and the spawning conversation to `coding_agent.agent.parent_id`, which is how
+downstream consumers reconstruct delegation; the task id and the severed
+parent's trace and span ids stay in the raw pipeline.
 
 ### Usage and content
 
@@ -909,36 +921,28 @@ request. It:
 The agent process has a configurable ten-minute default timeout so retries or
 transport stalls cannot leave an unbounded paid session running.
 
-Both E2Es run against z.ai's GLM models, so one z.ai API key covers both stacks.
-Nothing in the connector is provider-specific; z.ai is simply what these tests
-connect to. The Codex runner pins `glm-4.7`, the model the connector's pinned
-regression captures came from. Its image installs Debian's standard
-`ca-certificates` package so public TLS works without host paths. No
-`codex login` step exists: the model provider reads its key from `env_key`
-directly.
-
-Codex (since 0.144.1) speaks only the Responses API, which z.ai does not serve, so a third
-Compose service (`responses-proxy`) translates Responses to Chat Completions and
-injects `stream_options.include_usage` so token usage survives the stream.
-The proxy builds from a pinned fork commit, exists only for this test, and is not
-part of the connector or any production path. The proxy is the only container
-that receives the real z.ai key; Codex itself gets a placeholder, because its
-`env_key` variable needs setting but the value only becomes a bearer token the
-proxy ignores. Codex's inner bubblewrap sandbox cannot create a user namespace
-inside an unprivileged container, so the container disables sandboxing and acts as
-the isolation boundary: no host mount, no real credential. Model-issued commands do
-get writes and egress inside that container.
+The Codex E2E runs `gpt-5.6-luna` on OpenCode Go's Responses API, which Codex
+(since 0.144.1, Responses API only) calls directly with no proxy. Its image
+installs Debian's standard `ca-certificates` package so public TLS works without
+host paths. No `codex login` step exists: the model provider reads
+`OPENCODE_API_KEY` through `env_key`, so the container holds the real key.
+Codex's inner bubblewrap sandbox cannot create a user namespace inside an
+unprivileged container, so the container disables sandboxing and acts as the
+isolation boundary, with no host mount. Model-issued commands do get writes and
+egress inside that container, and can read the key (see
+[e2e/README.md](../e2e/README.md)).
 
 Normal verification prepares and compiles the E2E, but the automated test command
 does not invoke it.
 
 The Claude Code E2E uses its own Compose file (`compose.e2e-claude.yaml`) that
-defines only the Claude agent, so it cannot accidentally require or consume the
-Codex credential. It reaches z.ai's Anthropic-compatible endpoint via
-`ANTHROPIC_BASE_URL`, and the container receives exactly one credential:
-`ANTHROPIC_AUTH_TOKEN`. `ANTHROPIC_API_KEY` is never set, so it cannot shadow the
-auth token, and the Compose `environment:` block remains an allowlist of what
-reaches the container. GLM models map onto Claude Code's model tiers. It
+defines only the Claude agent, so it cannot accidentally require another stack's
+settings. It points Claude Code at OpenCode Go's
+Anthropic-compatible endpoint through `ANTHROPIC_BASE_URL`, and the container
+receives one credential: `ANTHROPIC_API_KEY`, filled from `OPENCODE_API_KEY`.
+The Compose `environment:` block remains an allowlist of what reaches the
+container. One Go model (default `claude-haiku-5-5`) maps onto all of Claude
+Code's model tiers. It
 runs the current pinned Claude Code release in bare print mode with only Bash
 exposed, explicit tool approval, bounded turns, a hard dollar ceiling, and no
 session persistence. Claude exports only beta traces; content-bearing telemetry
@@ -948,14 +952,15 @@ spans.
 
 The openai-adhoc E2E uses a pinned Python image with pinned `openai`,
 `opentelemetry-instrumentation-genai-openai`, SDK, and OTLP exporter packages. A
-small ad-hoc agent script makes one chat-completions call to z.ai's
-OpenAI-compatible endpoint (no responses-proxy needed, unlike Codex) and
-force-flushes. It runs once, under service name `openai-adhoc`. Validation: one normalized rootless `chat` span, provider `openai`,
+small ad-hoc agent script makes one chat-completions call to OpenRouter's
+OpenAI-compatible endpoint (overridable) and force-flushes. It runs once, under
+service name `openai-adhoc`. Validation: one normalized rootless `chat` span,
+provider `openai`,
 usage tokens, no content keys.
 
 The Strands E2E uses a pinned `strands-agents` image with its
-OpenAI-compatible model provider pointed at z.ai and one harmless tool the
-prompt forces. Validation: untouched native tree in raw output, normalized
+OpenAI-compatible model provider pointed at OpenRouter (overridable) and one
+harmless tool the prompt forces. Validation: untouched native tree in raw output, normalized
 `invoke_agent`/`chat`/`execute_tool` in canonical output, content present in
 raw and absent in canonical.
 
@@ -968,16 +973,17 @@ finalized by timeout, eviction or supersession is incomplete by design; validati
 so tries every candidate root and fails only when none of them validates.
 
 CI never runs any paid E2E. It compiles their runners and validator, builds
-every image including the responses-proxy, validates both Compose graphs and
+every image, validates the Compose graphs and
 Collector configurations, asserts the credential split described above, and runs
 normal plus race-enabled tests. Tags release by GoReleaser after OCB
 generates the custom Collector main package; release output stays separate
 from OCB's generated `dist` source tree.
 
 The Collector resource processor adds the unique run marker before
-correlation. Codex constructs a fixed SDK resource and does not currently honor
-`OTEL_RESOURCE_ATTRIBUTES`, so relying on the agent container environment would
-make stale-output detection ineffective.
+correlation, so stale-output detection does not depend on how Codex builds its
+resource. (A source review of `rust-v0.180.0` found that Codex starts from the
+Rust SDK's default detectors, which read `OTEL_RESOURCE_ATTRIBUTES`, and also
+offers `otel.resource_attributes`; neither path was checked on the wire.)
 
 ## Known limitations and future work
 
@@ -1005,10 +1011,11 @@ make stale-output detection ineffective.
 - Cursor: implemented as native-log synthesis with fixture-based validation.
   A live Cursor E2E stays blocked on Enterprise-only server-side configuration
   (no Enterprise access available); tool-call children would need Cursor to
-  log tool calls with a conversation id — today they are metrics without
-  correlation IDs. The wire surface was re-verified against the 2026-08-22
-  reference: the edge covers all ten log events, `cloud_agent.mcp_auth_error`
-  maps its server attribute onto the root event, and correction records
+  log tool calls with a conversation id — outside Grok Bot they are metrics
+  without correlation IDs, or opt-in `conversation.tool_io` records that the
+  edge declines. The wire surface was re-reviewed against the reference on
+  2026-12-25: records the edge does not model become name-only root events,
+  and correction records
   annotate the joined chat span with the correction kind instead of dropping
   its token totals (deliberate; downstream decides billing semantics). A
   future improvement item tracks claiming the `o11y-dev/opentelemetry-hooks`

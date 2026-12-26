@@ -372,7 +372,7 @@
 
   <div class="card">
     <h3>internal/cursor <span class="badge stateful">stateful</span></h3>
-    <p class="sub">Correlates native Cursor logs into activity-burst traces (Enterprise beta wire; no live e2e stack)</p>
+    <p class="sub">Correlates native Cursor logs into activity-burst traces (Enterprise plan wire; no live e2e stack)</p>
     <ul class="types">
       <li><code>cursorConnector</code> &#8212; connector.go; same lifecycle shape as codex: bursts map, sweep loop, flushAll on Shutdown.</li>
       <li><code>burstState</code> &#8212; event slice plus seen set keyed exactly on <code>cursor.event.id</code>; same bounds as turnState.</li>

@@ -9,6 +9,8 @@ evidence, and the summary marks which harnesses the connector sorts today.
 Research refreshed 2026-08-20 against primary sources (official docs and the
 harnesses' own source trees). Provider schemas are not stable APIs; treat the
 attribute names below as snapshots, not contracts.
+On 2026-12-25 a source and docs review (not a wire capture) updated the
+harness entries; [follow-ups.md](follow-ups.md) lists what it left open.
 
 Separate documents track what each supported harness emits after
 normalization: [docs/canonical-attributes.md](canonical-attributes.md) holds
@@ -31,11 +33,11 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | --- | --- | --- | --- | --- | --- |
 | **Claude Code** | native traces (beta) + native logs (see [docs/otel-signals.md](otel-signals.md)) | yes (vendor `*_tokens`; `gen_ai.usage.*` on spans from 2.1.331) | opt-in `vcs.*` on metrics and events (2.1.269+, `OTEL_METRICS_INCLUDE_REPOSITORY`) | yes (native) | yes (traces edge) |
 | **Codex** | structured logs; native traces opt-in (`otel.trace_exporter`, 0.163.0) | provider-dependent (`response.completed` relays what the provider returns) | conversation ID, no repo path | yes (native) | yes (logs edge and traces edge) |
-| **Cline** | metrics + logs (no traces) | yes (log events) | partial, **hashed** | yes (native) | no |
+| **Cline** | metrics + logs (no spans) | yes (log events; not through `CLINE_OTEL_*`, see below) | no (VCS type only) | yes (native) | no |
 | **Pi** | traces (via extensions) | yes | **yes, real `cwd` path** | via extensions | yes (traces edge, `@amaster.ai/pi-telemetry`) |
 | **Kilo** | traces + logs | no (AI SDK spans disabled) | no (SQLite only) | no | no |
-| **Cursor** | metrics + logs (native, Enterprise beta) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
-| **Hermes** | traces + metrics + logs (gateway health only) | no (plugin only) | no | yes, health gauges only | no |
+| **Cursor** | metrics + logs (native, Enterprise plan) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
+| **Hermes** | native traces + metrics + logs: gateway health, plus agent telemetry through bundled NeMo Relay (opt-in) | yes, Relay LLM spans (opt-in) | working directory only (Relay `openinference`/`full` spans); no repo | yes (health gauges; Relay metrics) | no |
 | **OpenCode** | traces + logs (native, new) | yes (native spans, no cost) | no (plugins add it) | via plugins | yes (traces edge) |
 | **OpenHands** | traces (native) | yes (LLM spans; streamed completions carry none) | no (pass it yourself) | no | yes (traces edge) |
 | **Antigravity CLI (`agy`)** | traces (via `Stop` hook reading `transcript.jsonl`) | yes (input, output, cache_read; no cache_write/reasoning/cost) | repository name canonical (`vcs.repository.name`); cwd/branch/revision/url raw-only via hook resource attrs | no | yes (traces edge, `antigravity.otel`) |
@@ -49,40 +51,68 @@ The `## OTel metrics` section below covers the metrics dimension.
 
 ## Cline
 
-Native, opt-in OpenTelemetry. **Metrics and logs only — no distributed traces**
-(the docs list `Distributed tracing (not yet implemented)`).
+Native, opt-in OpenTelemetry. **Metrics and logs, no distributed traces.**
+Source and docs review of VS Code extension v4.1.30, CLI 3.0.77, and SDK
+0.2.3 (checked 2026-12-25; no wire capture).
 
-- Configure via `CLINE_OTEL_*` env vars or the enterprise Remote Configuration
-  dashboard. Env overrides dashboard. Set the vars in the shell that launches
-  the editor (GUI launches do not inherit them).
-- Variables: `CLINE_OTEL_TELEMETRY_ENABLED`, `CLINE_OTEL_METRICS_EXPORTER` /
-  `CLINE_OTEL_LOGS_EXPORTER` (`otlp`/`console`), `CLINE_OTEL_EXPORTER_OTLP_PROTOCOL`
+- The docs list `Distributed tracing (not yet implemented)`. The source accepts
+  a traces exporter and registers a tracer provider
+  ([OpenTelemetryProvider.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/telemetry/OpenTelemetryProvider.ts)),
+  but no Cline code starts a span, and the model call sets
+  `telemetry: { isEnabled: false }`
+  ([ai-sdk.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/llms/src/providers/ai-sdk.ts)).
+- Configure with the enterprise Remote Configuration dashboard
+  ([docs](https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry)),
+  or with `CLINE_OTEL_*` env vars
+  ([docs](https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry_override)).
+  Set the vars in the shell that launches the editor (GUI launches do not
+  inherit them). The variables include `CLINE_OTEL_TELEMETRY_ENABLED` (`true`),
+  `CLINE_OTEL_METRICS_EXPORTER` / `CLINE_OTEL_LOGS_EXPORTER`
+  (`otlp`/`console`), `CLINE_OTEL_EXPORTER_OTLP_PROTOCOL`
   (`grpc`/`http/protobuf`/`http/json`), `CLINE_OTEL_EXPORTER_OTLP_ENDPOINT`,
   `CLINE_OTEL_EXPORTER_OTLP_HEADERS`, plus per-signal endpoints and batch tuning.
-- `service.name = cline` by default; settable via `OTEL_SERVICE_NAME` /
-  `OTEL_RESOURCE_ATTRIBUTES`.
-- Metrics: 30+ instruments under `cline.*` (`cline.turns.total`,
-  `cline.tokens.input/output.total`, `cline.cost.total`, `cline.cache.*`,
-  `cline.tool.calls.total`, `cline.errors.*`, `cline.hooks.*`,
-  `cline.ai_output.accepted/rejected.*`).
-- Logs: structured events namespaced `user.*`, `task.*`, `workspace.*`, `ui.*`,
-  `hooks.*`, `host.*`, `cline.test.*`.
+- **`CLINE_OTEL_*` does not reach all of Cline.** Only the VS Code extension's
+  own telemetry service reads these vars
+  ([otel-config.ts](https://github.com/cline/cline/blob/v4.1.30/apps/vscode/src/shared/services/config/otel-config.ts)).
+  The SDK core, which emits `task.tokens`, has a separate configuration: `OTEL_*`
+  values that the release builds can set at build time, replaced by Remote
+  Configuration when that sets OpenTelemetry
+  ([sdk-telemetry.ts](https://github.com/cline/cline/blob/v4.1.30/apps/vscode/src/sdk/sdk-telemetry.ts),
+  [telemetry-config.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/shared/src/services/telemetry-config.ts),
+  [integration.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/remote-config/integration.ts)).
+  The CLI does not read `CLINE_OTEL_*`. So, from source, an env-var collector
+  gets no token usage; not confirmed on the wire.
+- The SDK exporters use OTLP `http/json` only.
+- `service.name` is `cline`, or `cline-hub-daemon` for the shared hub daemon
+  ([daemon/telemetry.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/hub/daemon/telemetry.ts)).
+  The source builds the resource itself; we found no code that reads
+  `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES`.
+- Metrics: `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
+  `cline.grpc.response.size_bytes`, `cline.migration.*`, and
+  `cline.compaction.cancelled.total`. The turn, token, cost, cache, tool, and
+  API instruments are defined but not recorded (see
+  [docs/metrics.md](metrics.md#cline)).
+- Logs: the record body is the event name, such as `user.*`, `task.*`,
+  `workspace.*`, `ui.*`, `hooks.*`, or `host.*`.
 
-**Token usage — yes.** On log events:
-- `task.tokens`: `tokens_in`, `tokens_out`, `cached_tokens`, `cost`, `model`,
-  `provider`, `task_id`.
-- `task.conversation_turn`: `tokens_in`/`tokens_out` plus `role`, `provider`,
-  `model`, `source`, `mode`.
-- `task.completed`: `tokens_total`, `model`, `provider`, `task_id`, `duration_ms`.
+**Token usage — yes,** on log events. The attribute names below come from
+source
+([core-events.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/telemetry/core-events.ts),
+[agent-events.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/agent-events.ts)); the
+[official events reference](https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry-events)
+lists different names (`tokens_in`, `cached_tokens`, `cost`, `tokens_total`).
+- `task.tokens` (primary agent usage only): `ulid`, `tokensIn` (uncached),
+  `tokensOut` (without reasoning), `cacheWriteTokens`, `cacheReadTokens`,
+  `provider`, `model`; `totalCost` and `reasoningTokenCount` can be absent.
+- `task.conversation_turn` and `task.completed` carry no token counts.
 
-**Project/repo identity — partial and anonymized.** `workspace.*` events exist
-(`workspace.initialized` with `root_count`, `vcs_types`, `has_git`,
-`has_mercurial`; `workspace.vcs_detected` with `vcs_type`, `root_path_hash`;
-`workspace.path_resolved`), but file paths and branch names are **hashed** to
-preserve privacy. You get VCS type and a hashed root path, not the repo name,
-directory path, or remote URL. To get a usable repo dimension you must inject it
-yourself via `OTEL_RESOURCE_ATTRIBUTES` (e.g. `project=<name>`), which then
-rides every log record and metric.
+**Project/repo identity — none found.** `workspace.initialized` carries
+`root_count`, `vcs_types`, `is_multi_root`, `has_git`, and `has_mercurial`
+([core-events.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/telemetry/core-events.ts)).
+The docs also list `workspace.vcs_detected` with a hashed root path, but we
+found no code that emits it at v4.1.30, and `workspace.path_resolved` has no
+production caller. You get the VCS type, not the repo name, directory path, or
+remote URL.
 
 ## Pi
 
@@ -174,18 +204,20 @@ and has not been run against a Kilo wire capture.
 
 ## Cursor
 
-Cursor (Anysphere) now has **native OpenTelemetry Export**, but it's an
-**Enterprise-plan beta**, server-side, and **metrics + logs only — no traces**.
+Cursor (renamed the Grok Build desktop app on 2026-11-30; wire names are still
+`cursor.*`) has **native OpenTelemetry Export** on the
+**Enterprise plan**, server-side, and **metrics + logs only — no traces**.
 This updates the earlier assumption that Cursor's OTel only came from
 hooks/plugins.
 
 - Configured by admins in **Team Settings → OpenTelemetry Export** (server-side,
   not a client env-var toggle). OTLP/HTTP binary protobuf to `/v1/metrics` and
   `/v1/logs`; gRPC and JSON not supported. Scope `cursor.telemetry`/`0.1.0`.
-- Covers the desktop, cli, cloud_agent, bugbot, and grok_bot surfaces via
-  `cursor.surface`. No separate native CLI OTel story exists.
+- Covers the desktop, cli, cloud_agent, bugbot, grok_bot, and sdk surfaces via
+  `cursor.surface`. The Grok Build TUI documents its own separate stream, not audited here.
 - Normal delivery: metrics at-most-once, logs at-least-once (dedupe on
-  `cursor.event.id`). No prompt content.
+  `cursor.event.id`). No prompt or tool content unless a team opts in,
+  except scrubbed shell command text and URLs on Grok Bot action records.
 
 **Token usage — yes, natively.** Metric `cursor.token.usage` (by
 `cursor.token.type` = input/output/cache_read/cache_creation) plus the
@@ -200,11 +232,11 @@ directory, repo name, branch, or project. You must use hook tooling to get repo
 identity:
 
 - **`opentelemetry-hooks`** (`o11y-dev`): installs into `~/.cursor/hooks.json`,
-  emits GenAI-semconv **traces** + logs with `gen_ai.client.workspace`,
-  `gen_ai.client.repository_root`, `vcs.repository.name`, `vcs.ref.head.name`,
+  emits GenAI-semconv **traces** (logs opt-in) with `o11y.client.workspace`,
+  `o11y.client.repository_root`, `vcs.repository.name`, `vcs.ref.head.name`,
   and a SHA-256 of a credential-free normalized Git remote
-  (`gen_ai.client.repository.remote.sha256`). Canonical ops: `chat`/
-  `execute_tool`/`invoke_agent`.
+  (`o11y.client.repository.remote.sha256`) as of v0.16.0. Reconstructed scopes
+  use `execute_tool`/`invoke_agent`.
 - **`last9/cursorscope`**: Node hook collector; span shape `invoke_agent Cursor`
   (attrs `cursor.repo`, `gen_ai.request.model`, `gen_ai.conversation.id`),
   `execute_tool` (with `gen_ai.tool.name`), subagent `invoke_agent`.
@@ -217,43 +249,105 @@ messaging-gateway agent** (`github.com/NousResearch/hermes-agent`, Python),
 distinct from the Hermes 3/4 model families. It tops OpenRouter token-volume
 rankings (~17T+ tokens).
 
-Hermes **does** have native in-tree OpenTelemetry, but it's **scoped to gateway
-service-health/diagnostics only** and deliberately excludes token usage, LLM
-calls, agent/session/tool spans, and repo/workspace identity.
+Last verified 2026-12-25 against Hermes Agent v1.1.1, NeMo Relay 1.0.0 (the
+version v1.1.1 locks), and hermes-otel 2.1.1. This was a source and docs
+review, not a wire capture.
 
-**In-tree OTel** (verified from `agent/monitoring/` source): emits
-`hermes.gateway_health`, `hermes.gateway_diagnostic`, `hermes.cron_execution`
-spans plus `hermes.*` gauges and logs. OTLP/HTTP only, opt-in via
-`pip install 'hermes-agent[otlp]'`, configured under `monitoring.export.otlp` in
-`config.yaml`. Source is explicit: *"no prompts, messages, tool args/results,
-session history, or usage analytics."* Redaction strips PII and paths.
+Hermes has two separate native OTel paths, both opt-in, plus third-party
+plugins.
 
-**Token usage — not in-tree.** Token data lives on Hermes's lifecycle hooks
-(`post_api_request` carries a `usage` dict), consumed only by plugins. The
-de-facto plugin **`briancaffey/hermes-otel`** emits `agent → skill → llm → api →
-tool` span trees with tokens under dual conventions:
-`gen_ai.usage.input_tokens`/`output_tokens`/`cache_read`/`cache_creation`/
-`reasoning` **and** `llm.token_count.*`. Cost is a separate plugin
-(`nujovich/hermes-telemetry`, SQLite, not OTel-native).
+**Gateway monitoring** (`agent/monitoring/`) covers gateway service health
+and diagnostics only
+([source](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/monitoring/events.py),
+[docs](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/developer-guide/gateway-monitoring.md)):
 
-**Project/repo identity — absent.** Neither in-tree OTel nor the main plugin
-emits a repo, working directory, or project. Closest are operator-set
-`project_name`/resource tags, gateway sender `user.id`, and tool-touched file
-paths. Maintainer policy (PR #9596 closed as not-planned) keeps observability
-backends as standalone plugins, not core.
+- Spans `hermes.gateway_health` and `hermes.cron_execution`, scope
+  `hermes.monitoring`.
+- Logs for `gateway_diagnostic` events, with a constant body.
+- `hermes.*` gauges (see [docs/metrics.md](metrics.md#hermes)).
+- OTLP/HTTP. It needs `monitoring.gateway_health_export.enabled`,
+  `monitoring.export.otlp.enabled`, and `monitoring.export.otlp.endpoint` in
+  `config.yaml`. The OTel SDK is the `otlp` extra, installed on first use when
+  policy permits.
+
+It carries no prompts, messages, tool arguments or results, session history,
+usage analytics, or tokens.
+
+**NeMo Relay** records the agent conversation path: sessions, turns, model
+calls, tool calls, and delegated agents
+([Hermes docs](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/integrations/nemo-relay.md)). Hermes
+installs `nemo-relay` only on Python 3.14, on macOS arm64, Linux x86_64 or
+ARM64, and Windows x86_64 or ARM64
+([pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/pyproject.toml)). Export needs an enabled
+`observability` component in a Relay `plugins.toml` (user or system file, or
+`HERMES_NEMO_RELAY_PLUGINS_TOML`). With that component active, a set
+`OTEL_EXPORTER_OTLP_ENDPOINT` (or per-signal variant) also starts export
+without an endpoint block, with prompt and response messages on the spans
+([Hermes docs](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/developer-guide/relay-shared-metrics.md)).
+
+- Trace projections: `gen_ai`, `openinference`, and `full`. The default
+  instrumentation scope is `opentelemetry`
+  ([plugin.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/plugin.rs)).
+- `gen_ai` spans are `invoke_agent`, `chat`, and `execute_tool`, with
+  `gen_ai.conversation.id`
+  ([otel_genai.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel_genai.rs)).
+- Relay also exports OTLP logs (from its marks) and OTLP metrics (from metric
+  marks, plus `gen_ai.client.operation.time_to_first_chunk` for streamed
+  calls). It has no `gen_ai.client.token.usage` metric.
+- Relay skips managed recording for a later overlapping turn in one session
+  and for a model or tool call nested inside an active managed callback.
+
+**Token usage — yes, through Relay.** `gen_ai` model spans carry
+`gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens`,
+`cache_write.input_tokens`, and `reasoning.output_tokens`, each only when the
+provider reports it
+([otel_genai.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel_genai.rs)). Routes other than OpenAI Chat
+Completions, OpenAI Responses, and Anthropic Messages can lack normalized
+model fields. The gateway monitoring path has no token data.
+
+**Plugins.** Token data is also on Hermes's lifecycle hooks
+(`post_api_request` carries a `usage` dict). Hermes's plugin catalog lists
+**`briancaffey/hermes-otel`** (`hermes plugins install hermes_otel`, Hermes
+0.21 or later), which exports traces, metrics, and logs. It uses Relay's span
+names (`invoke_agent hermes.session` → `hermes.turn` → `chat …` /
+`execute_tool …`), under scope `hermes-otel-plugin`, with `gen_ai.usage.*` and
+`llm.token_count.*` tokens and `hermes.cost.*` cost
+([README](https://github.com/briancaffey/hermes-otel/blob/hermes-otel-v2.1.1/README.md),
+[semconv.py](https://github.com/briancaffey/hermes-otel/blob/hermes-otel-v2.1.1/hermes_otel/semconv.py)). Its content capture is `full` by
+default. `nujovich/hermes-telemetry` records tokens and cost to SQLite, not
+OTel.
+
+**Project/repo identity — working directory only.** Relay scopes the session
+and turn with `{"cwd": ...}` input when Hermes knows the logical working
+directory
+([relay_cwd.py](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/relay_cwd.py)). The `openinference` and `full`
+projections put it on those spans as `nemo_relay.start.input.cwd`
+([openinference.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/openinference.rs), [otel.rs](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/observability/src/otel.rs)); the
+`gen_ai` projection does not. Neither Relay nor hermes-otel emits a repository
+name, branch, or remote URL. The gateway monitoring path emits none of these.
+
+Maintainer policy (PR #9596 closed as not-planned) keeps integrations with
+external observability backends as standalone plugins, not core.
 
 ## OpenCode
 
 OpenCode (`anomalyco/opencode`, formerly `sst/opencode`) is the most-starred
-open-source coding agent (~172K stars, ~7.5M MAU per opencode.ai). Native
-OTel (traces + logs only) is undocumented — the AI SDK span export shipped
-in v1.4.5 (2026-04-15,
+open-source coding agent (~236K GitHub stars on 2026-12-25). Two major lines
+exist: 1.x (`opencode-ai`, `latest` 1.19.6) and the 2.x rewrite (`@opencode/cli`,
+2.6.7). **The connector supports 1.x only.** 2.x documents OTLP traces and logs,
+but ignores `experimental.openTelemetry`, emits no `ai.*` spans, and puts its
+spans (some with `gen_ai.*` attributes) in the `effect` scope, which no
+connector edge claims (source review of v2.6.7, 2026-12-25; see
+[OpenCode 2.x](harnesses/opencode.md#opencode-2x-not-claimed)).
+
+The rest of this section describes 1.x. There, native OTel (traces + logs only)
+shipped AI SDK span export in v1.4.5 (2026-04-15,
 [anomalyco/opencode#22526](https://github.com/anomalyco/opencode/pull/22526));
-releases since then emit the Vercel AI SDK spans the connector claims when
+1.x releases since then emit the Vercel AI SDK spans the connector claims when
 `experimental.openTelemetry: true` and `OTEL_EXPORTER_OTLP_ENDPOINT` is set
-(re-verified against 1.19.3, checked 2026-10-19; see
+(source re-verified against 1.19.6, checked 2026-12-25; see
 [docs/harnesses/opencode.md](harnesses/opencode.md)). The richer story
-(metrics, cost, repo identity) comes from plugins.
+(metrics, cost, repo identity) comes from plugins. V1 plugins do not run on 2.x.
 
 Two independent native paths:
 - **Vercel AI SDK spans** (`ai.streamText`, `ai.toolCall`), enabled by
@@ -279,7 +373,8 @@ identity:
   `vcs.repository.ref.name`, `enduser.id` = git author email,
   `opencode.directory`, `opencode.worktree`). No cost.
 - **`@devtheops/opencode-plugin-otel`** — de-facto standard (SigNoz/Grafana/
-  Honeycomb/Datadog docs). Metrics + logs + traces using **OpenInference**
+  Honeycomb/Datadog docs); plugin 2.x targets OpenCode 2 only, with the
+  OpenCode 1 plugin on its `v1` branch. Metrics + logs + traces using **OpenInference**
   conventions; full token/cost metrics; repo identity only as a hashed
   `project.id` (`Hash.fast("git-remote:<normalized-remote>")`).
 - **`opentelemetry-hooks`** — traces + logs with `cwd` + `session_id`; no tokens.
@@ -356,28 +451,34 @@ noted.
   `gen_ai.client.operation.time_to_first_chunk` and
   `gen_ai.client.operation.time_per_output_chunk`, recorded only by
   instrumentations that use its shared stream wrappers (openai-v2 2.4b0
-  never records them). util-genai ≥ 1.0b0 ignores
+  never records them). util-genai 1.4b0 renames most of these (see
+  [docs/metrics.md](metrics.md)), and `opentelemetry-instrumentation-genai-openai`
+  1.2b0 and later uses its own scope, which the connector claims by exact
+  name. util-genai ≥ 1.0b0 ignores
   `OTEL_SEMCONV_STABILITY_OPT_IN` (checked 2026-10-19; see
   [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md)). Standard
   OTel SDK config.
 - **Strands** — in-tree `MetricsClient`. Counters `strands.event_loop.cycle_count`,
   `strands.event_loop.start_cycle`/`end_cycle`, `strands.tool.call_count`/
   `success_count`/`error_count`; histograms `strands.event_loop.latency`,
-  `strands.tool.duration`, `strands.event_loop.{input,output,cache_read,
+  `strands.event_loop.cycle_duration`, `strands.tool.duration`,
+  `strands.event_loop.{input,output,cache_read,
   cache_write}.tokens`, `strands.model.time_to_first_token`.
-- **Cline** — 30+ `cline.*` instruments via remote config (Enterprise):
-  `cline.turns.*`, `cline.tokens.input/output.*`, `cline.cost.*`,
-  `cline.cache.*`, `cline.tool.calls.*`, `cline.errors.*`,
-  `cline.api.ttft.seconds`/`duration.seconds`/`throughput.tokens_per_second`,
-  `cline.hooks.*`, `cline.ai_output.accepted/rejected.*`,
-  `cline.grpc.response.size_bytes`, gauge `cline.workspace.active_roots`.
-- **Cursor** — Enterprise beta, server-side: `cursor.token.usage` (by
+- **Cline** — `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
+  `cline.grpc.response.size_bytes`, `cline.migration.*`, and
+  `cline.compaction.cancelled.total` (v4.1.30 source, checked 2026-12-25; see
+  [docs/metrics.md](metrics.md#cline)).
+- **Cursor** — Enterprise plan, server-side: `cursor.token.usage` (by
   `cursor.token.type`), `cursor.tool.calls` (by `cursor.tool.kind`),
-  `cursor.cost.usage`. Delta temporality. Metrics + logs only, no traces.
-- **Hermes** — gauges only, gateway/cron health: `hermes.gateway.up/state/busy/
-  drainable/active_agents/background_work/background_delegations/
-  restart_requested`, `hermes.platform.up/degraded`, cron scheduler gauges. No
-  token/cost/usage metrics.
+  `cursor.cost.usage`. Delta (default) or cumulative temporality. Metrics + logs
+  only, no traces.
+- **Hermes** — gateway monitoring records gauges only:
+  `hermes.gateway.up/state/busy/drainable/active_agents/background_work/
+  background_delegations/restart_requested/previous_exit/memory_pressure`,
+  `hermes.platform.up/degraded`, and cron scheduler and store gauges, with no
+  token, cost, or usage metrics. The bundled NeMo Relay exporter adds
+  `gen_ai.client.operation.time_to_first_chunk` and metric marks (checked
+  2026-12-25; see [Hermes](#hermes)).
 
 **No native OTel metrics:**
 - **Kilo** — native OTLP traces + logs only; internal telemetry goes to PostHog.
@@ -406,15 +507,15 @@ noted.
   `@the-agency/pi-observability`: no metrics.
 - **OpenCode** — none native (OpenCode registers only OTLP trace and log
   exporters). Metrics come from plugins:
-  `@devtheops/opencode-plugin-otel` v2.0.1 (`opencode.session.count`,
+  `@devtheops/opencode-plugin-otel` v2.1.0 (`opencode.session.count`,
   `opencode.token.usage`, `opencode.cost.usage`, `opencode.commit.count`,
   `opencode.tool.duration`, `opencode.cache.count`,
   `opencode.session.duration`, `opencode.message.count`,
   `opencode.session.token.total`, `opencode.session.cost.total`,
   `opencode.model.usage`, `opencode.retry.count`, `opencode.subtask.count`;
-  v2 no longer emits `opencode.lines_of_code.count`/`.total`);
+  plugin 2.x does not emit `opencode.lines_of_code.count`/`.total`);
   `@gcornut/opencode-otel` offers 8 counters with a
-  `telemetryProfile: "claude-code"` rename (checked 2026-10-19; see
+  `telemetryProfile: "claude-code"` rename (checked 2026-12-25; see
   [docs/harnesses/opencode.md](harnesses/opencode.md)).
 
 ## Relevance to the connector
@@ -425,8 +526,10 @@ Vercel AI SDK spans. Plugin surfaces (`felixti/opencode-otel-plugin` GenAI
 semconv, `@devtheops/opencode-plugin-otel` OpenInference) remain future work.
 
 GitHub Copilot native traces follow the same path: the GenAI edge claims
-instrumentation scope `github.copilot` (CLI GA since v1.0.4; VS Code Chat
-speaks the identical vocabulary). The cloud coding agent has no OTLP export,
+instrumentation scope `github.copilot`, the Copilot runtime's default (CLI since
+v1.0.4, the GitHub Copilot app, and VS Code Agent Host and extension-hosted
+sessions). VS Code's deprecated Local harness scopes its spans `copilot-chat`,
+so the edge does not claim it. The cloud coding agent has no OTLP export,
 so its hooks path stays out of scope; the JetBrains extension shows no
 telemetry at all. Research record: verified against primary sources on
 2026-08-22.
@@ -469,9 +572,8 @@ either.
   normalizer.
 - **Kilo** emits no `ai.*`/`gen_ai.*` spans. Its default scope `opencode` does
   match the OpenCode edge, which then produces nothing (see [Kilo](#kilo)).
-- **Cursor**: the native metrics/logs surface already feeds the connector's
-  logs edge (re-verified against the 2026-08-22 wire reference: all ten log
-  logs edge covers all ten log events and three metrics; `plugin.installed`
+- **Cursor**: the native logs surface already feeds the connector's logs edge
+  (re-verified against the wire reference on 2026-12-25; `plugin.installed`
   carries no conversation id, so the standing no-conversation-id policy
   declines it).
   Correction records annotate the joined chat span with the correction kind
@@ -479,8 +581,9 @@ either.
   semantics. Traces and repo identity come only from hook tooling
   (opentelemetry-hooks/cursorscope), whose `gen_ai.*` scopes would need the
   allowlist extension.
-- **Hermes** exposes neither token usage nor repo identity in-tree; both require
-  plugins, so it's the weakest fit of the group.
+- **Hermes** can export token usage in-tree through NeMo Relay, under the
+  generic scope `opentelemetry`, which the GenAI edge does not claim. It has no
+  repo identity (checked 2026-12-25; see [Hermes](#hermes)).
 
 The third-party `o11y-dev/opentelemetry-hooks` project already normalizes
 Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode, and
@@ -492,7 +595,10 @@ candidate.
 
 - Cline OpenTelemetry: https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry
 - Cline OTel events reference: https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry-events
-- Cline source (telemetry): https://github.com/cline/cline/blob/main/src/services/telemetry
+- Cline OTel environment variables: https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry_override
+- Cline source (telemetry), v4.1.30:
+  https://github.com/cline/cline/tree/v4.1.30/sdk/packages/core/src/services/telemetry
+  and https://github.com/cline/cline/tree/v4.1.30/apps/vscode/src/services/telemetry
 - Pi extensions: `pi-otel-telemetry`, `@the-agency/pi-observability`,
   `pi-otel` (NikiforovAll), `maxmalkin/pi-OTEL`, `devkade/pi-opentelemetry`
   (pi.dev / npm); supported exporter:
@@ -502,19 +608,21 @@ candidate.
 - Kilo telemetry source: https://github.com/Kilo-Org/kilocode (packages/kilo-telemetry)
 - Kilo PR #9669 (removes `ai.*`/`gen_ai.*` span emission):
   https://github.com/Kilo-Org/kilocode/pull/9669
-- Cursor OpenTelemetry Export: https://cursor.com/docs/enterprise/opentelemetry-export
-- Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
+- Cursor OpenTelemetry Export: https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export
+- Cursor OTel Wire Reference: https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire
 - Cursor hook tooling: https://github.com/o11y-dev/opentelemetry-hooks,
   https://github.com/last9/cursorscope, https://github.com/openlit/openlit
-- Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)
-- Hermes OTel plugin (tokens): https://github.com/briancaffey/hermes-otel
+- Hermes Agent v1.1.1: https://github.com/NousResearch/hermes-agent/tree/v1.1.1
+  (agent/monitoring/, agent/relay_runtime.py, agent/relay_cwd.py)
+- NeMo Relay 1.0.0: https://github.com/NVIDIA/NeMo-Relay/tree/1.0.0
+- Hermes OTel plugin 2.1.1: https://github.com/briancaffey/hermes-otel/tree/hermes-otel-v2.1.1
 - Hermes rejected in-tree OTel PR (policy): https://github.com/NousResearch/hermes-agent/pull/9596
 - Cross-harness OTel normalization: https://github.com/o11y-dev/opentelemetry-hooks
 - OpenCode: https://github.com/anomalyco/opencode (formerly `sst/opencode`);
-  plugin https://github.com/DEVtheOPS/opencode-plugin-otel (v2.0.1, checked
-  2026-10-19)
+  plugin https://github.com/DEVtheOPS/opencode-plugin-otel (v2.1.0, checked
+  2026-12-25)
 - OpenHands SDK observability: https://docs.openhands.dev/sdk/guides/observability,
   https://docs.openhands.dev/sdk/guides/metrics
 - Codex OTel metrics: https://github.com/openai/codex/blob/main/codex-rs/otel/README.md
 - Claude Code monitoring (metrics): https://code.claude.com/docs/en/monitoring-usage
-- Strands metrics: https://strandsagents.com/docs/user-guide/observability-evaluation/metrics/
+- Strands metrics: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/metrics/

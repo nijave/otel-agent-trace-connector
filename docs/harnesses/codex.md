@@ -19,8 +19,47 @@ the shared vocabulary and the policy behind it.
 | Logs | native (`codex.*` structured events) | logs edge (this file's Connector mapping) |
 | Metrics | native (in-tree `codex-rs/otel` crate) | not applicable |
 
-Last verified: 2026-10-19 for all three signals, against the Codex 0.163.0
-capture and the `rust-v0.163.0` source tag (see Sources).
+Last verified: 2026-12-25 for all three signals by source and docs review of
+`rust-v0.180.0` (the latest stable release), not by a wire capture. The wire
+captures behind the matrices are still from Codex 0.163.0.
+
+## Source review: 0.163.0 to 0.180.0
+
+Compared `rust-v0.163.0` with `rust-v0.180.0` (commit `cc8ab2ea`) on
+2026-12-25. Alpha builds of 0.181.0 were not reviewed.
+
+The connector's inputs did not change in source:
+
+- the `codex.tool_result` emitter and the split between log-only and
+  trace-safe targets
+  ([`otel/src/tool_result.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/otel/src/tool_result.rs),
+  [`otel/src/targets.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/otel/src/targets.rs));
+- the usage-bearing and failed `response.completed` records, including the rule
+  that only a response with `usage` produces the former
+  ([`core/src/client.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/client.rs#L3452-L3545),
+  [`session_telemetry.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/otel/src/events/session_telemetry.rs#L1196-L1232));
+- the `session_task.*`, `codex.exec`, `handle_responses`, and `mcp.tools.call`
+  spans and the attributes the traces edge reads
+  ([`core/src/tasks/mod.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tasks/mod.rs#L416-L429),
+  [`core/src/session/turn.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/turn.rs#L3404-L3418),
+  [`core/src/mcp_tool_call.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/mcp_tool_call.rs#L928-L954));
+- `trace_exporter` defaulting to `none`, and project-local `[otel]` tables
+  being ignored
+  ([`config/src/loader/mod.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L165-L178)).
+
+New `[otel]` settings in
+[`config/src/types.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/types.rs):
+
+- `log_sse_deltas` (default `true`). `false` stops the log records for
+  successful SSE events whose kind ends in `.delta`; errors and completion
+  events remain. The logs edge counts every record it retains toward
+  `codex.max_events_per_turn`, so this setting lowers that count.
+- `resource_attributes`: extra OTLP resource attributes. It cannot replace
+  `service.name`, `service.version`, `env`, or `host.name`.
+- `headers_helper` and `headers_helper_refresh_interval_ms`: a command that
+  supplies headers for OTLP HTTP exporters.
+- a `gateway` exporter value for all three signals, for managed gateway
+  enrollments.
 
 ## Traces
 
@@ -69,8 +108,8 @@ joins the turn only through `gen_ai.conversation.id` on the root.
 
 Failure is not on the pinned capture's wire: no span carries Status Error and
 none carries an error attribute, so the edge applies no failure rule of its
-own and status simply passes through — a wire Error on a kept turn or response
-span reaches canonical output unchanged. A call that fails before reporting
+own and the status code simply passes through — a wire Error on a kept turn or
+response span reaches canonical output, without its message. A call that fails before reporting
 usage carries no `gen_ai.usage.input_tokens`, so its response span drops and
 the failure stays invisible on this edge; the logs edge is the Codex source for
 failures (see [Logs edge vs native traces edge](#logs-edge-vs-native-traces-edge)).
@@ -109,6 +148,7 @@ requires both roots.
 | `codex.turn.token_usage.total_tokens` | `gen_ai.usage.total_tokens` | mapped (same condition) |
 | `codex.turn.token_usage.non_cached_input_tokens`, `turn.id` | — | dropped |
 | `code.*`, `thread.name`, `busy_ns`, `idle_ns`, `target`, `level` | — | dropped (tracing-opentelemetry bookkeeping on every span) |
+| `codex.turn.guardian_completion` | — | dropped (in 0.180.0 source; not in the 0.163.0 capture) |
 
 ##### response span → chat
 
@@ -120,6 +160,7 @@ requires both roots.
 | `codex.request.reasoning_effort` | `gen_ai.request.reasoning.level` | mapped (absent when no effort applies) |
 | (turn span's `model`) | `gen_ai.request.model` | mapped from the earliest turn span carrying the same trace ID in this export (absent, and the span named bare `chat`, when that trace has no model-bearing turn span in the export; turns in other traces never supply the model) |
 | `from`, `tool_name` | — | dropped |
+| `codex.response.receive_wait_ms` | — | dropped (in 0.180.0 source; not in the 0.163.0 capture) |
 
 ##### mcp.tools.call → execute_tool
 
@@ -132,7 +173,7 @@ server, so the capture carries none of these spans.
 | `tool.call_id` | `gen_ai.tool.call.id` | mapped (absent when empty) |
 | `server.address`, `server.port` | same | kept (absent for stdio servers) |
 | record kind | `gen_ai.tool.type` = `mcp` | mapped |
-| `mcp.server.name`, `mcp.server.origin`, `mcp.transport`, `mcp.connector.*`, `codex.mcp.*`, `rpc.*`, `conversation.id`, `session.id`, `turn.id`, `error.type` | — | dropped (span Status passes through) |
+| `mcp.server.name`, `mcp.server.origin`, `mcp.transport`, `mcp.connector.*`, `codex.mcp.*`, `rpc.*`, `conversation.id`, `session.id`, `turn.id`, `error.type` | — | dropped (span status code passes through; the message drops) |
 
 ##### codex.tool_result event → execute_tool
 
@@ -197,7 +238,7 @@ Event-to-span mapping:
 |---|---|
 | `codex.sse_event` (`event.kind=response.completed`, usage/ttft-bearing) | `chat <model>` span |
 | `codex.sse_event` (`event.kind=response.completed`, carrying only `duration_ms`) | duplicate of the same call's usage-bearing record → dropped; the call's only record when the provider reported no usage → `chat <model>` span without usage keys |
-| failed `response.completed` carrying only `error.message` | `chat <model>` span with Status Error and the message (Codex logs one such record per failed response stream) |
+| failed `response.completed` carrying only `error.message` | `chat <model>` span with Status Error and no message (Codex logs one such record per failed response stream) |
 | `codex.user_prompt` | turn boundary / root source event (content stripped) |
 | `codex.tool_result` | `execute_tool <tool>` span |
 | `codex.api_request`, `codex.startup_phase`, … | root span events (name + timestamp only) |
@@ -256,7 +297,7 @@ out of canonical output.
 | `service_tier` | `coding_agent.request.service_tier` | mapped (the request's tier, not a provider value; absent when the request sets no service tier, as in the pinned 0.163.0 capture; absent when the provider reported no usage, because the frame record carries no tier field) |
 | `duration_ms` | — | dropped (used for span bounds only; the only key that identifies the frame record) |
 | `event.kind`, `event.timestamp` | — | dropped (span name/bounds carry them) |
-| `error.message` | span Status = Error, message = the wire value | mapped to status (a record carrying it is the failed call's chat span; no attribute is written, and the record is never treated as a frame record) |
+| `error.message` | span Status = Error, no message | mapped to status (the free-form text drops; a record carrying it is the failed call's chat span; no attribute is written, and the record is never treated as a frame record) |
 | `slug`, `originator`, `terminal.type`, `auth_mode` | — | dropped |
 
 ##### codex.tool_result → execute_tool
@@ -375,8 +416,8 @@ parity, so they do not explain a 13-vs-94 shortfall; what remains points at
 spans that never reached the collector (the native exporter is opt-in, and a
 span exports only when it ends) — see the follow-ups.
 
-**Failures.** The logs edge now sets Status Error and the wire's `error.message`
-on the failed call's chat span; Codex logs exactly one such record per failed
+**Failures.** The logs edge sets Status Error, without the wire's free-form
+`error.message`, on the failed call's chat span; Codex logs exactly one such record per failed
 response stream (`otel/src/events/session_telemetry.rs:1115-1126`). The native
 edge keeps a wire Error status on a kept span but has no failure signal of its
 own to map, and a failed call records no usage on its response span, so it
@@ -441,17 +482,16 @@ Follow-ups (each larger than a stateless mapping fix):
 ### Native support
 
 Native, in-tree `codex-rs/otel` crate — counters and histograms, verified
-from source at `rust-v0.163.0` (commit `83086188`, checked 2026-10-19). The
+from source at `rust-v0.180.0` (commit `cc8ab2ea`, checked 2026-12-25). The
 default `otel.metrics_exporter` is `statsig`, which sends to OpenAI and
 follows `[analytics] enabled`. To send metrics to your own collector, set
 `otel.metrics_exporter` to an `otlp-http` or `otlp-grpc` exporter in
 `~/.codex/config.toml`. Since Codex 0.163.0 (openai/codex#52278), a custom
 OTLP metrics exporter works even with analytics turned off; set
 `otel.metrics_exporter = "none"` to turn it off. The published
-advanced-config docs still say disabling analytics also disables custom OTLP
-metrics exporters; the source is authoritative. Sources:
-[`core/src/otel_init.rs`](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/core/src/otel_init.rs#L68-L78),
-[`config/src/types.rs`](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/config/src/types.rs#L645-L647),
+advanced-config docs now say the same (checked 2026-12-25). Sources:
+[`core/src/otel_init.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/otel_init.rs#L166-L175),
+[`config/src/types.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/types.rs),
 [0.163.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.163.0).
 
 Key instruments (full catalog, including every histogram and its complete
@@ -490,8 +530,9 @@ exported, pass through a metrics pipeline unmodified.
   `otel/src/events/session_telemetry.rs`, `otel/src/tool_result.rs`,
   `codex-api/src/sse/responses.rs`, `config/src/types.rs`, `config/src/loader/mod.rs`, `core/src/otel_init.rs`,
   `core/src/client.rs`)
+- Codex source at tag `rust-v0.180.0` (commit `cc8ab2ea`), checked 2026-12-25; see [Source review](#source-review-01630-to-01800)
 - Codex 0.163.0 release notes: https://github.com/openai/codex/releases/tag/rust-v0.163.0 (checked 2026-10-19)
-- Codex advanced configuration docs: https://developers.openai.com/codex/config-advanced (project-local `otel` ignored; checked 2026-10-19)
+- Codex advanced configuration docs: https://developers.openai.com/codex/config-advanced (project-local `otel` ignored, metrics-exporter behavior; checked 2026-12-25)
 - [docs/otel-signals.md](../otel-signals.md) — top-level per-signal matrix (refreshed 2026-08-29; its Codex traces row predates the native traces finding above)
 - [docs/harnesses.md](../harnesses.md) — summary table (refreshed 2026-08-20; its Codex row predates the native traces finding above)
 - [docs/metrics.md](../metrics.md) — full Codex instrument catalog (refreshed 2026-08-21, verified against upstream clone commit `4f39251`)
