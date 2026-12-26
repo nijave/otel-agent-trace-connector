@@ -93,7 +93,7 @@ automatic. No per-source connector setting exists.
 | Cursor | logs | instrumentation scope starting with `cursor.telemetry` | Team Settings → OpenTelemetry Export (Enterprise beta), OTLP/HTTP to `/v1/logs` |
 | Claude Code | traces | span names starting with `claude_code.` | telemetry env vars with beta trace flag (below) |
 | Claude Code (chats from logs) | logs | `com.anthropic.claude_code.events` records with `event.name` `api_request` or `api_error`, when `claude_code.chat_source: logs` | same telemetry env vars plus `OTEL_LOGS_EXPORTER=otlp` |
-| OpenCode | traces | instrumentation scope named exactly `opencode` | `experimental.openTelemetry: true` plus OTLP endpoint env vars |
+| OpenCode | traces | instrumentation scope named exactly `opencode` (1.x), or `effect` with `service.name=opencode` (2.x) | OTLP endpoint env vars; 1.x also needs `experimental.openTelemetry: true` |
 | GitHub Copilot | traces | instrumentation scope starting with `github.copilot` (GenAI-semconv edge) | `COPILOT_OTEL_ENABLED=true` or set `OTEL_EXPORTER_OTLP_ENDPOINT`; OTLP/HTTP or file exporter (`COPILOT_OTEL_FILE_EXPORTER_PATH`) |
 | openai-v2 / util-genai agents | traces | instrumentation scope starting with `opentelemetry.instrumentation.openai_v2` or `opentelemetry.util.genai` | standard OpenTelemetry SDK env vars |
 | Strands Agents SDK (Python) | traces | instrumentation scope starting with `strands.telemetry` | standard OpenTelemetry SDK env vars |
@@ -134,7 +134,9 @@ output, and raw API bodies stay out of the raw destination. For
 endpoint/protocol variables) so the `api_request`/`api_error` records reach
 the connector.
 
-OpenCode enables its tracer with `"experimental": {"openTelemetry": true}` in
+OpenCode 2.x exports with the endpoint variable alone; its chat spans carry no
+usage (see [docs/harnesses/opencode.md](docs/harnesses/opencode.md#opencode-2x)).
+OpenCode 1.x enables its tracer with `"experimental": {"openTelemetry": true}` in
 `opencode.json` and exports wherever `OTEL_EXPORTER_OTLP_ENDPOINT` points
 (set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`). The native AI SDK tracer
 ships since `opencode-ai` v1.4.5 (2026-04-15,

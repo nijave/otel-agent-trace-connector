@@ -92,7 +92,11 @@ func TestOpenCodeConformanceDetectsPartialTokenMapping(t *testing.T) {
 // loadNativeFixtureTraces parses the OTLP JSON capture of a real OpenCode run
 // into one raw Traces value.
 func loadNativeFixtureTraces() (canonical.RawInput, error) {
-	data, err := os.ReadFile(filepath.Join("testdata", "opencode-native-traces.json"))
+	return loadFixtureTraces("opencode-native-traces.json")
+}
+
+func loadFixtureTraces(name string) (canonical.RawInput, error) {
+	data, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		return canonical.RawInput{}, err
 	}

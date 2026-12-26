@@ -10,6 +10,9 @@ Effect spans, Effect logs, and non-`opencode` scopes. See
 [canonical attributes](../canonical-attributes.md) for the shared vocabulary
 and the policy behind it.
 
+**OpenCode 2.x** (`@opencode/cli`) emits different spans and has its own
+[section](#opencode-2x). Outside that section this page describes 1.x.
+
 ## Signal support
 
 | Signal | Native support | Connector support |
@@ -221,6 +224,43 @@ Not applicable — the connector only registers `logs-to-traces` and
 (`connector/codingagentconnector/factory.go`); it does not process,
 transform, or filter OTel metrics for any harness, and neither plugin above
 is native to OpenCode itself.
+
+## OpenCode 2.x
+
+2.x exports Effect spans over OTLP/HTTP JSON when `OTEL_EXPORTER_OTLP_ENDPOINT`
+is set. It needs no config key and emits no `ai.*` spans. Its instrumentation
+scope is `effect`, which every Effect application uses, so the connector claims
+it only when the resource `service.name` is `opencode` (hardcoded by OpenCode).
+Verified by wire capture of 2.6.7 (2026-12-25) against a local mock model; no
+live run against a real provider, and the live e2e still pins 1.x.
+
+Headline coverage gaps:
+
+- **Chat spans carry no token usage or cost.** Both are only on the step span,
+  which maps to `invoke_agent`. Sum usage there, not on `chat` spans.
+- No reasoning or total token counts, no response id or response model.
+- The session-title model call produces no claimed span.
+
+| Raw span | Canonical span |
+|---|---|
+| `SessionStep.attempt` | `invoke_agent opencode` (re-rooted), one per model step |
+| `LLM.stream` | `chat <model>` |
+| `Tool.execute` | `execute_tool <tool>` (the shell tool is `shell`) |
+| everything else | dropped |
+
+| Raw key (span) | Canonical key | Status |
+|---|---|---|
+| `session.id` (step) | `gen_ai.conversation.id` | mapped |
+| `gen_ai.provider.name`, `gen_ai.request.model` (step, stream) | same | mapped |
+| `gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens` (step) | same | mapped (absent when the step reports no usage) |
+| `gen_ai.usage.cache_creation.input_tokens` (step) | `gen_ai.usage.cache_write.input_tokens` | mapped (absent when the provider reports no cache write; from source, not in the capture) |
+| `opencode.usage.cost_usd` (step) | `coding_agent.usage.cost` | mapped (absent when the step reports no usage; OpenCode's estimate, 0 for unpriced models) |
+| `gen_ai.response.finish_reasons` (step) | same | mapped (absent when the stream ends without a finish) |
+| `gen_ai.tool.name`, `gen_ai.tool.call.id` (tool) | same | mapped |
+| `gen_ai.agent.name` (step, tool) | — | dropped (the OpenCode mode, such as `build`; the root's agent name is `opencode`) |
+| `opencode.llm.first_output_ms` (step) | — | dropped (measured from step start, on a span other than `chat`) |
+| `error.type`, `opencode.retry.attempt` (step) | — | dropped (span status is kept) |
+| `session.id` (stream, tool) | — | dropped (the root carries the conversation id) |
 
 ## Sources
 
