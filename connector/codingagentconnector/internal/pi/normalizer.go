@@ -126,11 +126,12 @@ func normalizePiSpan(span ptrace.Span, version string) (child, native bool) {
 	if toolName := firstSpanString(span, "toolName"); toolName != "" {
 		// Live captures show tool spans named after the bare tool with the
 		// identity in attributes, so the attribute is the discriminator.
-		originalName := span.Name()
 		span.SetName("execute_tool" + optionalNameSuffix(toolName))
 		attrs.PutStr("gen_ai.operation.name", "execute_tool")
 		attrs.PutStr("gen_ai.tool.name", toolName)
-		attrs.PutStr("coding_agent.source.event", originalName)
+		// Not the span name: with includePayloads on, the extension appends the
+		// command or file path to it.
+		attrs.PutStr("coding_agent.source.event", toolName)
 		if callID := firstSpanString(span, "toolCallId"); callID != "" {
 			attrs.PutStr("gen_ai.tool.call.id", callID)
 		}

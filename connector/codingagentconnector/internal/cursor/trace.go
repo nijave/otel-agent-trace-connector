@@ -151,9 +151,6 @@ func appendChatSpans(spans ptrace.SpanSlice, traceID pcommon.TraceID, parentID p
 		for _, m := range chatTokenAttrs {
 			copyIntAttr(span.Attributes(), event.Attrs, m.source, m.dest)
 		}
-		// Cursor's wire reference does not say, but input_tokens is read as the
-		// uncached count, as in its Admin API. See docs/harnesses/cursor.md.
-		canonical.AddCacheToInput(span.Attributes())
 		if event.UsageEventID != "" {
 			if errored[event.UsageEventID] {
 				span.Status().SetCode(ptrace.StatusCodeError)

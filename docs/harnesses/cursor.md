@@ -1,6 +1,15 @@
 # Cursor — OpenTelemetry signal reference
 
-Cursor (Anysphere) exports OpenTelemetry from the Enterprise plan,
+> **Product rename.** Cursor became the **Grok Build** desktop app on
+> 2026-11-30 ([announcement](https://grok.com/news/cursor-is-now-grok-build)),
+> and its documentation moved to docs.grok.com. The wire identifiers are
+> unchanged (`cursor.*` attributes, scope `cursor.telemetry`,
+> `service.name=cursor`), so this repository keeps the name Cursor. The Grok
+> Build TUI documents a separate client-side OTel stream that this file does
+> not cover.
+
+Cursor (Anysphere, acquired by SpaceX) exports OpenTelemetry from the
+Enterprise plan,
 configured server-side by admins rather than by a client env var. The wire
 carries metrics and logs only — no native traces — and the connector claims
 the logs signal, synthesizing canonical traces from it. See
@@ -15,15 +24,15 @@ and the policy the connector's mapping follows.
 | Logs    | native (Enterprise plan) | logs edge (this file's Connector mapping) |
 | Metrics | native (Enterprise plan) | not applicable |
 
-Last verified: Traces, Logs, Metrics, and export architecture 2026-10-19
-(see Sources).
+Last verified: Traces, Logs, Metrics, and export architecture 2026-12-25, by
+review of documentation and source, not by a wire capture (see Sources).
 
 ## Export architecture
 
 The export runs server-side: Cursor's cloud aggregates usage and
 client-reported events, then pushes OTLP to the team-managed collector through
 a server-side egress proxy from a fixed set of static `/32` source addresses
-(27 as of 2026-10-19; the OpenTelemetry Export page lists them under Source
+(27 as of 2026-12-25; the OpenTelemetry Export page lists them under Source
 IPs, and they do not rotate without advance notice). The client never pushes
 OTLP directly. Every
 model request already transits Cursor's backend (`api2.cursor.sh`), so the
@@ -43,10 +52,14 @@ Delivery is signal-dependent:
   upstream of the export is also about 7 days.
 
 Other caveats: `cursor.cost.usage` is a best-effort estimate, not an invoice
-(for BYOK it reflects the Cursor Token Rate only, not provider spend);
-subagents get their own `cursor.conversation.id`, and outside Grok Bot
-(whose action records carry `cursor.grok_bot.root_turn.id`) Cursor exports
-no parent rollup yet; and the wire carries no model-request timing.
+(for BYOK it reflects the Grok Build Token Rate only, not provider spend);
+subagents get their own `cursor.conversation.id`; and the only model-request
+timing is an optional `cursor.api.request.duration_ms` on the `grok_bot`
+surface. Parent rollup exists for Grok Bot action records
+(`cursor.grok_bot.root_turn.id`) and, only with the Tool I/O opt-in, for Cloud
+Agent subagents (`success.agentId` in the parent's `Task` result body, or
+`cursor.subagent.id` for the rare in-process subagent). The connector uses
+neither.
 
 ## Traces
 
@@ -58,11 +71,14 @@ metrics and logs only. Traces exist solely through third-party hook tooling;
 the connector claims none of it today, and tracks claiming the `o11y-dev`
 add-on as a future improvement item (see Connector mapping):
 
-- **`opentelemetry-hooks`** (`o11y-dev`, v0.15.0): installs into
-  `~/.cursor/hooks.json` (or a project's `.cursor/hooks.json`) and emits GenAI-semconv traces and logs carrying `gen_ai.client.workspace`,
-  `gen_ai.client.repository_root`, `vcs.repository.name`,
-  `vcs.ref.head.name`, and a SHA-256 hash of a credential-free normalized Git
-  remote.
+- **`opentelemetry-hooks`** (`o11y-dev`, v0.16.0): installs into
+  `~/.cursor/hooks.json` (or a project's `.cursor/hooks.json`) and emits
+  GenAI-semconv traces (hook logs are off by default) carrying
+  `o11y.client.workspace`, `o11y.client.repository_root`,
+  `vcs.repository.name`, `vcs.ref.head.name`, and
+  `o11y.client.repository.remote.sha256`, a hash of the credential-free
+  normalized Git remote. v0.16.0 moved hook metadata from `gen_ai.client.*` to
+  `o11y.*` with no aliases.
 - **`last9/cursorscope`** (v0.3.7): a Node hook collector that emits an
   `invoke_agent Cursor` span shape carrying `cursor.repo`,
   `gen_ai.request.model`, and `gen_ai.conversation.id` attributes.
@@ -94,15 +110,15 @@ carries attributes. The wire reference does not pin which OTLP field carries
 the event name, so the edge reads both the record's top-level event name and
 the `event.name` attribute. The exception is the opt-in
 `conversation_content` family (`cursor.conversation.user_message`,
-`assistant_message`, `tool_io`; off by default, Cloud Agents and Grok Bot
-only), whose body is the scrubbed message text or one side of an MCP tool
-call; every record of that family carries the always-present
+`assistant_message`, `tool_io`; off by default; Cloud Agents, local agents,
+and Grok Bot), whose body is the scrubbed message text or one side of a tool
+call (MCP, and also builtin on Cloud and local agents); every record of that family carries the always-present
 `cursor.conversation.content_truncated` attribute. Admins toggle
 each family (`model_usage`, `tool_calls`, `skills_hooks_plugins`,
-`cloud_agents`, `grok_bot_agent_actions`, `conversation_content`)
-per destination. Transport is OTLP/HTTP binary protobuf to `/v1/logs` only;
+`cloud_agents`, `grok_bot_agent_actions`, `conversation_content`,
+`security_events`) per destination; the last two are off by default. Transport is OTLP/HTTP binary protobuf to `/v1/logs` only;
 the wire supports neither gRPC nor JSON. Coverage spans the `desktop`,
-`cli`, `cloud_agent`, `bugbot`, and `grok_bot` surfaces via
+`cli`, `cloud_agent`, `bugbot`, `grok_bot`, and `sdk` surfaces via
 `cursor.surface`. Delivery is at-least-once, deduplicated on
 `cursor.event.id`; exported logs carry no OTel `trace_id` or `span_id`.
 
@@ -123,12 +139,16 @@ Span events, `coding_agent.source.event`, and the record-kind checks all name
 a record from its **OTLP event name**, never its body: the connector drops
 the `cursor.` namespace and joins the dotted segments with underscores
 (`cursor.api.request` → `api_request`, `cursor.skill.activated` →
-`skill_activated`). The three families whose event name omits a kind the
+`skill_activated`). Three families whose event name omits a kind the
 body carries (`cursor.api.correction`, `cursor.cloud_agent.pull_request`,
 `cursor.cloud_agent.setup`) append it from the documented always-present
 kind attribute, so `api_correction_not_billed_errored`,
 `cloud_agent_pull_request_opened`, and `cloud_agent_setup_completed` keep the
-names the bodies gave them. A record that carries no event name at all — the
+names the bodies gave them. The wire now documents
+two more such families, `cursor.cloud_agent.project_invite` and
+`cursor.cloud_agent.environment_build`. The connector does not append their
+kind, so they appear as `cloud_agent_project_invite` and
+`cloud_agent_environment_build`. A record that carries no event name at all — the
 pinned fixture, and any client predating event names — is named by its
 constant body; no other record reads its body for a name.
 
@@ -150,6 +170,7 @@ Event-to-span mapping:
 | `api_correction_<kind>`, unjoined | root span event (name only) |
 | `grok_bot_tool_result`, `grok_bot_mcp_tool_call` (`grok_bot` surface, Action Recording on) | `execute_tool <tool>` span |
 | `skill_activated`, `hook_execution_complete`, `cloud_agent_*`, other `grok_bot_*` | root span events (name only) |
+| any record without `cursor.conversation.id` (optional on the wire; for example `cloud_agent.project_invite` `sent`, or an `environment_build` no agent started) | never emitted (declined at parse) |
 | `cursor.conversation.*` (opt-in; body is the scrubbed message or tool I/O text) | never emitted (declined at parse: no span event, no `coding_agent.source.event`, no attributes) |
 | `plugin_installed` | never emitted (the record carries no conversation id, so the standing no-conversation-id policy declines it at parse) |
 
@@ -169,16 +190,15 @@ raw key that would map there).
 ##### api_request → chat
 
 The wire reference does not say whether `input_tokens` includes cached tokens,
-and no live capture exists. The edge reads it as the uncached count and adds
-the cache counters, by inference: `cursor.token.usage` lists `input`,
-`cache_read`, and `cache_creation` as separate token types, and the Admin API's
-usage events report `inputTokens` without cache. Cursor's SDK and hooks use the
-other convention (cache included), so if the export does too, this edge counts
-cached tokens twice. A capture from an Enterprise destination would settle it.
+and no live capture exists, so the edge copies it unchanged. Cursor's hooks and
+SDK include the cache; its Admin API usage events leave it out. Until a capture
+from an Enterprise destination settles it, do not assume Cursor's
+`gen_ai.usage.input_tokens` follows the
+[canonical meaning](../canonical-attributes.md) that the other edges follow.
 
 | Raw key | Canonical key | Status |
 |---|---|---|
-| `cursor.api.request.input_tokens` | `gen_ai.usage.input_tokens` | mapped, plus the two cache counters (inferred: see below) |
+| `cursor.api.request.input_tokens` | `gen_ai.usage.input_tokens` | mapped (copied unchanged; cache inclusion unverified, see above) |
 | `cursor.api.request.output_tokens` | `gen_ai.usage.output_tokens` | mapped |
 | `cursor.api.request.cache_read_tokens` | `gen_ai.usage.cache_read.input_tokens` | mapped |
 | `cursor.api.request.cache_creation_tokens` | `gen_ai.usage.cache_write.input_tokens` | mapped |
@@ -190,14 +210,15 @@ cached tokens twice. A capture from an Enterprise destination would settle it.
 | `cursor.source_event.id` | — | dropped |
 | `cursor.request.id` | — | dropped |
 | `cursor.grok_bot.turn.id` (`grok_bot` surface only) | — | dropped |
-| any duration/latency field | — | not provided (the wire carries no model-request timing ⇒ no TTFT source; the hook/setup duration fields ride non-chat records) |
+| `cursor.api.request.duration_ms` (`grok_bot` surface only, optional) | — | dropped (chat spans stay point spans) |
+| any duration/latency field on other surfaces | — | not provided (hook, setup, and action durations ride non-chat records) |
 
 ##### invoke_agent cursor root
 
 | Raw key | Canonical key | Status |
 |---|---|---|
 | `service.name` (resource) | `service.name` (resource) | mapped (kept as a canonical resource key; constant `cursor`) |
-| `service.version` (resource) | `coding_agent.client.version` | mapped (absent when the resource carries no `service.version`, which is usual on cloud-agent and bugbot resources; desktop/CLI clients send it) |
+| `service.version` (resource) | `coding_agent.client.version` | mapped (absent when the resource carries no `service.version`, which is usual on cloud-agent and bugbot resources and always true on `sdk`; desktop/CLI clients send it) |
 | `cursor.conversation.id` | `gen_ai.conversation.id` | mapped |
 | first record's event name | `coding_agent.source.event` | mapped (the flattened event name, `api_request`; a `cursor.conversation.*` record is declined at parse, so it can never set this) |
 | `cursor.surface`, `cursor.entrypoint` (resource) | — | dropped |
@@ -205,6 +226,7 @@ cached tokens twice. A capture from an Enterprise destination would settle it.
 | `cursor.team.id` (resource) | `coding_agent.team.id` | mapped (absent when `capture_identity` is off) |
 | `cursor.user.email` (resource) | `coding_agent.user.email` | mapped (absent when `capture_identity` is off, when the resource carries no user — a team API-key or service-account run sends no user attributes at all — or when the member has no email: the wire withholds it for teams on Privacy Mode (Legacy)) |
 | `cursor.user.account_id` (resource) | — | dropped |
+| `cursor.project.id`, `cursor.organization.id` (resource); `cursor.project.name` (log) | — | dropped |
 | turn-total usage rollup (summed token counts on the root) | — | dropped (usage lives on chat spans only; sum them for turn totals) |
 | connector close reason (`quiet`/`timeout`/`evicted`/`shutdown`) | — | dropped (was **connector-derived**, never a model stop reason; timeouts surface as root span Status Error and every close shows up in the `otelcol_coding_agent_turns_emitted` metric's `finish_reason` label) |
 | events-truncated flag | — | dropped (still exposed via `otelcol_coding_agent_turns_truncated`) |
@@ -213,14 +235,16 @@ cached tokens twice. A capture from an Enterprise destination would settle it.
 
 Grok Bot is the only surface whose tool calls arrive as log records, and only
 with Action Recording on; the IDE, CLI, cloud-agent, and bugbot surfaces
-record tool calls as the `cursor.tool.calls` metric only. One row is one
+record tool calls as the `cursor.tool.calls` metric and, only with the Tool
+I/O opt-in, as `cursor.conversation.tool_io` logs, which the connector
+declines. One row is one
 settled call. A builtin call that re-ran after a transient model-stream
 failure produces two rows sharing a call id, so two spans.
 
 | Raw key | Canonical key | Status |
 |---|---|---|
 | `cursor.tool.name` | `gen_ai.tool.name` | mapped (also names the span; a row without it emits as bare `execute_tool`) |
-| `cursor.grok_bot.tool_call.id` | `gen_ai.tool.call.id` | mapped (absent when the row carries none; the wire marks it optional on `tool_result`) |
+| `cursor.grok_bot.tool_call.id` | `gen_ai.tool.call.id` | mapped (absent when the row carries none; the wire puts it on every `mcp_tool_call` and marks it optional on `tool_result`) |
 | record kind | `gen_ai.tool.type` | mapped (`builtin` for `tool_result`, `mcp` for `mcp_tool_call`) |
 | `cursor.grok_bot.tool_result.outcome` = `error` / `cursor.tool.status` = `failure` | span Status = Error, message `tool execution failed` | mapped to status (`denied`, `cancelled`, and `success` leave the status unset; the attribute itself drops) |
 | `cursor.grok_bot.tool_result.duration_ms`, `cursor.grok_bot.mcp.duration_ms` | — | dropped (used for span bounds only: start = timestamp − duration; a row without one is a zero-length span) |
@@ -251,7 +275,10 @@ leaving only the event name: `cursor.api.billable` on `api_error`,
 `cursor.plugin.name` on `hook_execution_complete`, the `cloud_agent_commit`
 and `cloud_agent_review_followup` attributes (`vcs.*`, `cursor.commit.*`,
 `cursor.review.*`, `cursor.parent.conversation.id`,
-`cursor.bugbot.finding.id`), and every `cursor.grok_bot.*` attribute. The
+`cursor.bugbot.finding.id`), and every `cursor.grok_bot.*` attribute. The newer
+`cursor.skill.{path,content_hash,metadata.*}`, `cursor.environment.id`,
+`cursor.cloud_agent.{project_invite,environment_build}.*`,
+`cursor.security.*`, and `client.address` attributes drop too. The
 `cursor.conversation.*` attributes reach no canonical output at all, because
 the record carrying them is declined whole at parse.
 
@@ -270,7 +297,7 @@ they appear on every emitted span except where noted:
 
 | Canonical key | Status |
 |---|---|
-| `gen_ai.response.time_to_first_chunk` | not provided (no model-request timing on the wire) |
+| `gen_ai.response.time_to_first_chunk` | not provided (no first-chunk timing on the wire) |
 | `gen_ai.response.finish_reasons` | not provided (Cursor logs no model stop reason) |
 | `gen_ai.response.id` / `gen_ai.response.model` | not provided |
 | `gen_ai.usage.total_tokens` / `gen_ai.usage.reasoning.output_tokens` | not provided |
@@ -285,23 +312,24 @@ they appear on every emitted span except where noted:
 | `gen_ai.tool.status` / `gen_ai.agent.id` / `gen_ai.agent.version` | not provided |
 | `server.address` / `server.port` | not provided |
 | `exception.*` | not provided (errors surface as chat span Status Error) |
-| `coding_agent.agent.parent_id` | not provided (subagents get their own `cursor.conversation.id`; outside Grok Bot the wire has no parent rollup, and `cursor.grok_bot.root_turn.id` is a turn id, not an agent id) |
+| `coding_agent.agent.parent_id` | not provided (subagents get their own `cursor.conversation.id`; the Cloud Agent join keys sit in opt-in `tool_io` records that the connector declines, and `cursor.grok_bot.root_turn.id` is a turn id, not an agent id) |
 
 ## Metrics
 
 ### Native support
 
 Native, from the same Enterprise-plan export, over OTLP/HTTP to
-`/v1/metrics`, delta temporality. Per [docs/metrics.md](../metrics.md),
-three monotonic delta Sums:
+`/v1/metrics`. Each destination picks delta (the default) or cumulative
+temporality. Per [docs/metrics.md](../metrics.md), three monotonic Sums:
 
 | Metric | Type | Attributes |
 |---|---|---|
-| `cursor.token.usage` | Monotonic delta Sum, `{token}` | `cursor.token.type` (Always: input/output/cache_read/cache_creation), `cursor.model.name` (Optional, routed-intent collapsed), `cursor.api.status` (Optional: success/errored/aborted), `cursor.api.billable` (Optional bool) |
-| `cursor.tool.calls` | Monotonic delta Sum, `{call}`, value 1 | `cursor.tool.kind` (Always: builtin/mcp), `cursor.tool.name` (Always), `cursor.tool.status` (Always: success/failure/aborted), `cursor.mcp.server.name` (MCP only) |
-| `cursor.cost.usage` | Monotonic delta Sum, USD | `cursor.model.name` (Optional, same collapse rules) |
+| `cursor.token.usage` | Monotonic Sum, `{token}` | `cursor.token.type` (Always: input/output/cache_read/cache_creation), `cursor.model.name` (Optional, routed-intent collapsed), `cursor.api.status` (Optional: success/errored/aborted), `cursor.api.billable` (Optional bool) |
+| `cursor.tool.calls` | Monotonic Sum, `{call}`, value 1 per call | `cursor.tool.kind` (Always: builtin/mcp), `cursor.tool.name` (Always), `cursor.tool.status` (Always: success/failure/aborted), `cursor.mcp.server.name` (MCP only) |
+| `cursor.cost.usage` | Monotonic Sum, USD | `cursor.model.name` (Optional, same collapse rules), `cursor.api.status` (Optional), `cursor.api.billable` (Optional bool) |
 
-`cursor.team.id` rides as a resource attribute, not a datapoint attribute,
+`cursor.team.id` and `cursor.project.id` (cloud Projects) ride as resource
+attributes, not datapoint attributes,
 and datapoints carry no correlation ids (no conversation, request, or usage
 event id). Per-conversation analysis uses the `cursor.api.request` logs,
 grouped on `cursor.conversation.id`.
@@ -314,21 +342,22 @@ it does not process OTel metrics for any harness.
 
 ## Sources
 
-- Cursor OpenTelemetry Export (source IPs, families, conversation content,
-  delivery, limitations): https://cursor.com/docs/enterprise/opentelemetry-export
-  — checked 2026-10-19
-- Cursor OTel Wire Reference (resource attributes, per-event bodies and
-  presence rules, delivery semantics):
-  https://cursor.com/docs/enterprise/opentelemetry-export/wire — checked
-  2026-10-19
+- Cursor (Grok Build) OpenTelemetry Export (source IPs, families, conversation
+  content, delivery, limitations): https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export
+  — page dated 2026-12-10, checked 2026-12-25
+- OTel Wire Reference (resource attributes, per-event bodies and presence
+  rules, delivery semantics): https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire
+  — page dated 2026-12-10, checked 2026-12-25
+- Rename announcement: https://grok.com/news/cursor-is-now-grok-build —
+  checked 2026-12-25
 - Cursor hook tooling:
-  https://github.com/o11y-dev/opentelemetry-hooks/tree/v0.15.0 (`setup.sh`,
-  `README.md`),
+  https://github.com/o11y-dev/opentelemetry-hooks/tree/v0.16.0 (`setup.sh`,
+  `README.md`, `docs/telemetry-reference.md`, `otel_hooks/workspace.py`),
   https://github.com/last9/cursorscope/tree/v0.3.7 (`src/gen-ai-semconv.js`,
-  `src/telemetry.js`) — checked 2026-10-19
+  `src/telemetry.js`) — checked 2026-12-25 (v0.3.7 is still the latest release)
 - Cursor proxy architecture (client → `api2.cursor.sh`):
   https://speedscale.com/blog/peeking-under-the-hood-of-cursor/ — checked
   2026-10-19
-- [docs/otel-signals.md](../otel-signals.md) — signal-support summary, refreshed 2026-08-29
-- [docs/metrics.md](../metrics.md) — Cursor metrics catalog, refreshed 2026-08-21
-- [docs/harnesses.md](../harnesses.md) — Cursor research record, refreshed 2026-08-20/21
+- [docs/otel-signals.md](../otel-signals.md) — signal-support summary, Cursor row refreshed 2026-12-25
+- [docs/metrics.md](../metrics.md) — Cursor metrics catalog, refreshed 2026-12-25
+- [docs/harnesses.md](../harnesses.md) — Cursor research record, refreshed 2026-12-25

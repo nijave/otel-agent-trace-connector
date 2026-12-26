@@ -25,7 +25,7 @@ func TestCursorConformance(t *testing.T) {
 		LoadRaw:   loadNativeFixtureLogs,
 		Normalize: normalizeViaNormalizer,
 		Signals: []canonical.Signal{
-			{RawKey: "cursor.api.request.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"cursor.api.request.cache_read_tokens", "cursor.api.request.cache_creation_tokens"}},
+			{RawKey: "cursor.api.request.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
 			{RawKey: "cursor.api.request.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 			{RawKey: "cursor.api.request.cache_read_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
 			{RawKey: "cursor.api.request.cache_creation_tokens", CanonicalKey: "gen_ai.usage.cache_write.input_tokens", Kind: canonical.Sum},
