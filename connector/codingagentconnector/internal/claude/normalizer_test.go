@@ -113,7 +113,7 @@ func TestClaudeTraceNormalizerAgainstRealCapture(t *testing.T) {
 	require.Equal(t, "claude-haiku-5-5", attrString(t, chat, "gen_ai.request.model"))
 	// Totals span both llm_request spans in the capture.
 	usage := map[string]int64{
-		"gen_ai.usage.input_tokens":             6,
+		"gen_ai.usage.input_tokens":             2000, // 6 uncached + 947 read + 1047 written
 		"gen_ai.usage.output_tokens":            87,
 		"gen_ai.usage.cache_read.input_tokens":  947,
 		"gen_ai.usage.cache_write.input_tokens": 1047,
@@ -351,6 +351,34 @@ func TestClaudeNativeCanonicalKeysCannotConflict(t *testing.T) {
 
 // TestRemapUsageConvertsTTFTToSeconds pins the canonical TTFT unit: the wire
 // carries integer milliseconds and canonical output stores fractional seconds.
+// The numbers are the attributes Claude Code 2.1.358 put on an llm_request span
+// against a mock Messages API: its native gen_ai.usage.input_tokens already
+// includes the cache counters, its own input_tokens does not.
+func TestRemapUsageInputIncludesCacheOnce(t *testing.T) {
+	for name, native := range map[string]bool{"2.1.331 and later": true, "older": false} {
+		t.Run(name, func(t *testing.T) {
+			attrs := pcommon.NewMap()
+			attrs.PutInt("input_tokens", 3)
+			attrs.PutInt("cache_read_tokens", 100)
+			attrs.PutInt("cache_creation_tokens", 50)
+			if native {
+				attrs.PutInt("gen_ai.usage.input_tokens", 153)
+			}
+			remapUsage(attrs)
+			got, ok := attrs.Get("gen_ai.usage.input_tokens")
+			require.True(t, ok)
+			require.Equal(t, int64(153), got.Int())
+		})
+	}
+
+	nativeOnly := pcommon.NewMap()
+	nativeOnly.PutInt("gen_ai.usage.input_tokens", 153)
+	nativeOnly.PutInt("gen_ai.usage.cache_read.input_tokens", 100)
+	remapUsage(nativeOnly)
+	got, _ := nativeOnly.Get("gen_ai.usage.input_tokens")
+	require.Equal(t, int64(153), got.Int(), "a native value alone is already inclusive")
+}
+
 func TestRemapUsageConvertsTTFTToSeconds(t *testing.T) {
 	attrs := pcommon.NewMap()
 	attrs.PutInt("ttft_ms", 250)

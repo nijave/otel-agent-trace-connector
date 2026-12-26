@@ -121,6 +121,17 @@ there, never here. Keys appear in declaration order:
 
 `gen_ai.response.time_to_first_chunk` is seconds, double — every edge converts its wire unit to seconds at normalization time.
 
+`gen_ai.usage.input_tokens` is the whole prompt, cached tokens included, as the
+GenAI semantic conventions define it: `cache_read.input_tokens` and
+`cache_write.input_tokens` are parts of it, not additions to it. Uncached input
+is `input_tokens` minus both, so a cost query must subtract before it prices the
+three at their own rates, and must not add them to `input_tokens`. Where a wire
+reports an uncached count (Claude Code's traces and logs, Pi, the Antigravity
+hook, and older Strands releases with Bedrock), the edge adds the cache
+counters. Other edges copy a count that already includes them. Cursor is the
+exception: its export does not say which count it sends, so the edge copies it
+[unverified](harnesses/cursor.md).
+
 `gen_ai.usage.cache_write.input_tokens` follows the current GenAI registry
 name. The pre-rename `gen_ai.usage.cache_creation.input_tokens` spelling still
 appears on some wires; the GenAI edge remaps it onto the registry key, and the

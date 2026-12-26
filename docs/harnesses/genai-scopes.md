@@ -193,7 +193,7 @@ pre-rename variants remap onto them, and no duplicate survives.
 | Raw key | Span type | Canonical key | Status |
 |---|---|---|---|
 | `gen_ai.system` | all except `decision` | `gen_ai.provider.name` | mapped (value `strands-agents`; absent under `gen_ai_latest_experimental`, where `gen_ai.provider.name` arrives directly and passes through, except on `execute_structured_output`; `decision` spans carry neither) |
-| `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent, decision | same | kept (absent on a chat span that ends in an exception or cancellation; absent on `invoke_agent` after an error or under `gen_ai_usage_on_model_spans_only`; absent on `decision` when the model reports no usage) |
+| `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent, decision | same | kept (absent on a chat span that ends in an exception or cancellation; absent on `invoke_agent` after an error or under `gen_ai_usage_on_model_spans_only`; absent on `decision` when the model reports no usage). `input_tokens` includes cached tokens: Strands releases with `_total_prompt_tokens` (1.61.1 has it) send it that way. When `total_tokens` shows the cache counted on top of input and output (Bedrock on older releases), the edge adds the cache counters. Not detectable: the Anthropic provider before 1.58, whose `total_tokens` also leaves the cache out, so its count stays uncached |
 | `gen_ai.usage.prompt_tokens` | chat, invoke_agent | `gen_ai.usage.input_tokens` | dropped (duplicate of the current key; dedupe maps it only when absent, then removes it) |
 | `gen_ai.usage.completion_tokens` | chat, invoke_agent | `gen_ai.usage.output_tokens` | dropped (same dedupe) |
 | `gen_ai.usage.total_tokens` | chat, invoke_agent | `gen_ai.usage.total_tokens` | kept (absent under the same `chat` and `invoke_agent` conditions as above) |
@@ -275,7 +275,7 @@ Statuses marked "pinned capture" describe 1.0.100.
 | `gen_ai.response.id` / `model` | chat | same | kept |
 | `gen_ai.response.time_to_first_chunk` | chat | `gen_ai.response.time_to_first_chunk` | kept (seconds, double; streaming requests only) |
 | `copilot_chat.time_to_first_token` | chat | `gen_ai.response.time_to_first_chunk` | mapped (milliseconds → seconds, double, coerced the same way as the Strands legacy key; the canonical key wins when present; absent from every claimed surface by default, because only the Local harness emits it) |
-| `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent | same | kept |
+| `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent | same | kept (`input_tokens` includes cached tokens: Copilot CLI 1.0.100 sent 153 for 3 uncached, 100 cache-read and 50 cache-write tokens from a mock Anthropic provider on 2026-12-25) |
 | `gen_ai.usage.cache_read.input_tokens` | chat, invoke_agent | same | kept (only on requests that hit prompt cache; absent on `invoke_agent` in the pinned 1.0.100 capture, whose root carries none) |
 | `gen_ai.usage.cache_write.input_tokens` | chat, invoke_agent | same | kept (the runtime's spelling; absent when the wire reports no cache writes, as in the pinned capture) |
 | `gen_ai.usage.cache_creation.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (pre-rename spelling; absent from the runtime since at least 1.0.100, only the unclaimed Local harness still emits it) |
@@ -325,9 +325,9 @@ Headline caveats:
   the `transcriptPath` file location, not the fields of its steps. The
   transcript statements below come from the 1.5.19 inspection; they were not
   re-checked on 1.6.4.
-- **Input tokens exclude cache reads:** the hook copies `input_tokens` as is,
-  but the GenAI semantic conventions say `gen_ai.usage.input_tokens` should
-  include cached tokens.
+- **The hook sends uncached input:** it copies `agy`'s `input_tokens` as is, and
+  the connector adds `cache_read.input_tokens` to it. A consumer that takes the
+  hook's output without the connector gets a count without cache reads.
 - **1-second timestamp resolution & missing upstream fields:** `transcript.jsonl`
   records `created_at` at 1-second granularity and carries no cost, TTFT,
   cache-write tokens, reasoning-token split, or tool call IDs.
@@ -340,7 +340,7 @@ Headline caveats:
 | `gen_ai.agent.name` | invoke_agent | `gen_ai.agent.name` | kept (`antigravity`; renames root to `invoke_agent antigravity`) |
 | `gen_ai.request.model` / `gen_ai.response.model` | chat | same | kept (absent when the transcript `PLANNER_RESPONSE` step omits `model`) |
 | `gen_ai.response.finish_reasons` | chat | same | kept (only when `PLANNER_RESPONSE.status == "DONE"`: `["tool_calls"]` or `["stop"]`; absent on `ERROR` steps) |
-| `gen_ai.usage.input_tokens` | chat | same | kept (non-cached input tokens; absent when the step omits a valid integer `input_tokens`) |
+| `gen_ai.usage.input_tokens` | chat | same | mapped: the wire count is uncached, so `cache_read.input_tokens` is added (absent when the step omits a valid integer `input_tokens`) |
 | `gen_ai.usage.output_tokens` | chat | same | kept (absent when the step omits a valid integer `output_tokens`) |
 | `gen_ai.usage.cache_read.input_tokens` | chat | same | kept (absent when the step omits a valid integer `cache_read_tokens`) |
 | `gen_ai.tool.name` / `gen_ai.tool.type` | execute_tool | same | kept (paired in order from `PLANNER_RESPONSE.tool_calls` to following `GENERIC` steps; truncated tool batches cap at `min(len(tool_calls), len(generic_steps))`) |

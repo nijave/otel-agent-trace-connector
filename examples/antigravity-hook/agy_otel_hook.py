@@ -255,6 +255,8 @@ def build_otlp_payload(
             if isinstance(model, str) and model:
                 chat_attrs.append(_str_attr("gen_ai.request.model", model))
                 chat_attrs.append(_str_attr("gen_ai.response.model", model))
+            # agy's input_tokens leaves out cache reads. Send it as is: the
+            # connector adds them for this scope, so adding here counts twice.
             in_tok = _coerce_int(step.get("input_tokens"))
             if in_tok is not None:
                 chat_attrs.append(_int_attr("gen_ai.usage.input_tokens", in_tok))

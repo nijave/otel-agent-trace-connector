@@ -221,6 +221,8 @@ func newChatSpan(record plog.LogRecord, version string, captureIdentity bool) (p
 			out.PutInt(pair[1], n)
 		}
 	}
+	// The record's input_tokens is Anthropic's uncached count.
+	canonical.AddCacheToInput(out)
 	if ms, ok := attrInt(attrs, "ttft_ms"); ok {
 		// Wire units are integer milliseconds; canonical stores seconds.
 		out.PutDouble(ttftCanonicalKey, float64(ms)/1000)

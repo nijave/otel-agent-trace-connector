@@ -100,7 +100,7 @@ no `ai.usage.*` on the wire, so its canonical span emits with no
 | Raw key | Canonical key | Status |
 |---|---|---|
 | `session.id` | `gen_ai.conversation.id` | mapped (resource `session.id` as fallback) |
-| `ai.usage.inputTokens` | `gen_ai.usage.input_tokens` | mapped (absent for in-flight or failed steps) |
+| `ai.usage.inputTokens` | `gen_ai.usage.input_tokens` | mapped (absent for in-flight or failed steps; includes cached tokens, as AI SDK 6 reports it on every provider) |
 | `ai.usage.outputTokens` | `gen_ai.usage.output_tokens` | mapped (same condition) |
 | `ai.usage.cachedInputTokens` | `gen_ai.usage.cache_read.input_tokens` | mapped (same condition) |
 | `ai.usage.totalTokens` | `gen_ai.usage.total_tokens` | mapped (same condition) |
@@ -130,7 +130,7 @@ no `ai.usage.*` on the wire, so its canonical span emits with no
 |---|---|---|
 | `gen_ai.request.model` | `gen_ai.request.model` | mapped (already canonical; absent when the wire omits it, and the span then emits as bare `chat`) |
 | `ai.model.provider` | `gen_ai.provider.name` | mapped (only when non-empty; an empty wire provider stays absent) |
-| `ai.usage.inputTokens` | `gen_ai.usage.input_tokens` | mapped (absent for in-flight or failed steps) |
+| `ai.usage.inputTokens` | `gen_ai.usage.input_tokens` | mapped (absent for in-flight or failed steps; includes cached tokens, as AI SDK 6 reports it on every provider) |
 | `ai.usage.outputTokens` | `gen_ai.usage.output_tokens` | mapped (same condition) |
 | `ai.usage.cachedInputTokens` | `gen_ai.usage.cache_read.input_tokens` | mapped (same condition) |
 | `ai.usage.totalTokens` | `gen_ai.usage.total_tokens` | mapped (same condition) |

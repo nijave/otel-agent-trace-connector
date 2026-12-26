@@ -48,6 +48,10 @@ type Signal struct {
 	// canonical spans whose name carries this prefix; empty means every span
 	// contributes.
 	OutputSpanPrefix string
+	// Plus lists further raw keys (members of the RawKey blob when RawField is
+	// set) whose totals the canonical key also includes: a wire that reports
+	// cache tokens beside its input count.
+	Plus []string
 }
 
 // RawInput is the un-normalized telemetry an edge consumed.
@@ -91,6 +95,7 @@ func Check(e Edge) []string {
 	errs = append(errs, checkRequired(e.Name, out)...)
 	errs = append(errs, checkAllowed(e.Name, out)...)
 	errs = append(errs, checkResource(e.Name, out)...)
+	errs = append(errs, checkInputIncludesCache(e.Name, out)...)
 	errs = append(errs, checkSignals(e.Name, raw, out, e.Signals)...)
 	return errs
 }
@@ -137,6 +142,24 @@ func checkAllowed(name string, out ptrace.Traces) []string {
 		events := span.Events()
 		for i := 0; i < events.Len(); i++ {
 			report(events.At(i).Attributes())
+		}
+	}
+	return errs
+}
+
+// checkInputIncludesCache enforces that input_tokens is the whole prompt, so it
+// is never smaller than the cache reads and writes it contains.
+func checkInputIncludesCache(name string, out ptrace.Traces) []string {
+	var errs []string
+	for _, span := range spans(out) {
+		if _, ok := span.Attributes().Get("gen_ai.usage.input_tokens"); !ok {
+			continue
+		}
+		input := spanNumericTotal(span, "gen_ai.usage.input_tokens")
+		cache := spanNumericTotal(span, "gen_ai.usage.cache_read.input_tokens") +
+			spanNumericTotal(span, "gen_ai.usage.cache_write.input_tokens")
+		if input < cache {
+			errs = append(errs, fmt.Sprintf("harness %s: span %q input_tokens %d is below its cache counters %d", name, span.Name(), input, cache))
 		}
 	}
 	return errs
@@ -216,18 +239,23 @@ func checkSignals(name string, raw RawInput, out ptrace.Traces, signals []Signal
 		}
 		switch sig.Kind {
 		case Sum:
-			rawTotal := rawTotals[sig.RawKey]
-			if sig.RawSpanName != "" {
-				rawTotal = 0
-				for _, span := range spans(raw.Traces) {
-					if span.Name() != sig.RawSpanName {
+			var rawTotal int64
+			if sig.RawField != "" {
+				for _, field := range append([]string{sig.RawField}, sig.Plus...) {
+					rawTotal += spanBlobTotal(raw.Traces, sig.RawKey, field, sig.RawSpanName)
+				}
+			} else {
+				for _, key := range append([]string{sig.RawKey}, sig.Plus...) {
+					if sig.RawSpanName == "" {
+						rawTotal += rawTotals[key]
 						continue
 					}
-					rawTotal += spanNumericTotal(span, sig.RawKey)
+					for _, span := range spans(raw.Traces) {
+						if span.Name() == sig.RawSpanName {
+							rawTotal += spanNumericTotal(span, key)
+						}
+					}
 				}
-			}
-			if sig.RawField != "" {
-				rawTotal = spanBlobTotal(raw.Traces, sig.RawKey, sig.RawField, sig.RawSpanName)
 			}
 			outTotal := outTotals[sig.CanonicalKey]
 			if sig.OutputSpanPrefix != "" {
