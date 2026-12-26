@@ -40,7 +40,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **Pi** | via extension only (no built-in exporter) | via extension only — one of six surveyed | via extension only | traces (`@amaster.ai/pi-telemetry` only) |
 | **OpenHands** | native (via Laminar SDK) | none | none exported (in-process only) | traces |
 | **Cline** | none ("distributed tracing not yet implemented") | native | native, degraded on `main` (see below) | not supported |
-| **Kilo** | native (token content stripped) | native | none | not supported |
+| **Kilo** | native (no token or model data; needs product telemetry on) | native | none | not supported |
 | **Hermes** | native, gateway-health scope only | native, same scope limit | native, same scope limit (16 gauges) | not supported |
 | **Strands Agents SDK** | native | none | native | traces (GenAI edge) |
 | **openai-v2 / util-genai** | native | opt-in content-capture log-event mode | native (GenAI-semconv histograms) | traces (GenAI edge) |

@@ -651,9 +651,10 @@ edge, so stripping matters for Strands defaults and openai-v2 experimental
 A third stateless package, `internal/opencode`, joins the traces edge. It
 claims a resource group iff any instrumentation scope bears the exact name
 `opencode`. The match is exact rather than prefixed on purpose: `opencode.*`
-scopes belong to plugins and `com.opencode` to the Kilo fork — separate
-surfaces this edge must not claim — and exact naming keeps its claims disjoint
-from the Claude and GenAI rules by construction.
+scopes belong to plugins, a separate surface this edge must not claim, and
+exact naming keeps its claims disjoint from the Claude and GenAI rules by
+construction. It does not exclude the Kilo fork, whose default scope is also
+`opencode` (see [harnesses.md](harnesses.md#kilo)).
 
 Inside a claimed group, three Vercel AI SDK span names rewrite in place and
 everything else — the internal Effect instrumentation making up most of the

@@ -376,11 +376,11 @@ configurable via `OPENCODE_METRIC_PREFIX`.
 
 ## No OTel metrics
 
-**Kilo** — the docs' OpenTelemetry section covers traces and logs only
-(request spans with `http.method`, `http.path`, route params `session.id`/
-`message.id`, internal `opencode.*` params). No counters/histograms/gauges,
-no `/v1/metrics`, no metric exporter mentioned anywhere. Confirmed: no OTel
-metrics for the Kilo CLI.
+**Kilo** — traces and logs only. The docs' OpenTelemetry section names no
+metrics, and the `v7.11.3` source wires only OTLP trace and log exporters, with
+no `/v1/metrics`
+([otlp.ts](https://github.com/Kilo-Org/kilocode/blob/v7.11.3/packages/core/src/observability/otlp.ts);
+source review 2026-12-25).
 
 **OpenHands** — metrics are in-process Python objects only: `llm.metrics`
 (`accumulated_cost`, `accumulated_token_usage` with prompt/completion/

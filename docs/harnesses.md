@@ -33,7 +33,7 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | **Codex** | structured logs; native traces opt-in (`otel.trace_exporter`, 0.163.0) | provider-dependent (`response.completed` relays what the provider returns) | conversation ID, no repo path | yes (native) | yes (logs edge and traces edge) |
 | **Cline** | metrics + logs (no traces) | yes (log events) | partial, **hashed** | yes (native) | no |
 | **Pi** | traces (via extensions) | yes | **yes, real `cwd` path** | via extensions | yes (traces edge, `@amaster.ai/pi-telemetry`) |
-| **Kilo** | traces + logs | thin (removed from AI SDK spans) | no (SQLite only) | no | no |
+| **Kilo** | traces + logs | no (AI SDK spans disabled) | no (SQLite only) | no | no |
 | **Cursor** | metrics + logs (native, Enterprise beta) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
 | **Hermes** | traces + metrics + logs (gateway health only) | no (plugin only) | no | yes, health gauges only | no |
 | **OpenCode** | traces + logs (native, new) | yes (native spans, no cost) | no (plugins add it) | via plugins | yes (traces edge) |
@@ -124,29 +124,53 @@ across extensions (custom `session.cwd`/`llm.usage.*` vs `gen_ai.*` +
 
 ## Kilo
 
-Kilo Code CLI (`@kilocode/cli`, a fork of OpenCode). Native OTLP export.
+Kilo Code CLI (`@kilocode/cli`, a fork of OpenCode). Native OTLP export. Last
+verified 2026-12-25 against `v7.11.3` by source and docs review, not a wire
+capture.
 
-- Set `experimental.openTelemetry` (default on) or
-  `OTEL_EXPORTER_OTLP_ENDPOINT`/`OTEL_EXPORTER_OTLP_HEADERS`/
-  `OTEL_RESOURCE_ATTRIBUTES` → exports traces and logs to OTLP/HTTP.
-- Request spans carry `http.method`, `http.path`, route params like
-  `session.id` and `message.id`, and internal params under the `opencode.*`
-  namespace.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` turns export on. The CLI posts OTLP/HTTP JSON
+  traces and logs to `<endpoint>/v1/traces` and `/v1/logs`. It also reads
+  `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_RESOURCE_ATTRIBUTES`
+  ([otlp.ts](https://github.com/Kilo-Org/kilocode/blob/v7.11.3/packages/core/src/observability/otlp.ts)).
+  `experimental.openTelemetry` does not turn export on. It controls Kilo's
+  product telemetry.
+- **Traces also need product telemetry.** The
+  [official docs](https://github.com/Kilo-Org/kilocode/blob/v7.11.3/packages/kilo-docs/pages/code-with-ai/platforms/cli.md)
+  say the product telemetry opt-out does not control OTLP export. In the
+  source, only logs behave that way. A span is exported only if it starts with
+  a telemetry permit
+  ([exporter](https://github.com/Kilo-Org/kilocode/blob/v7.11.3/packages/core/src/kilocode/otlp.ts),
+  [permit](https://github.com/Kilo-Org/kilocode/blob/v7.11.3/packages/opencode/src/kilocode/telemetry.ts)).
+  Kilo issues no permit when product telemetry is off
+  (`experimental.openTelemetry: false`, `KILO_TELEMETRY_LEVEL=off`) or an
+  organization policy disables telemetry. A session gets one only if the
+  running process created it (forked sessions do not count).
+- The default `service.name` is `opencode`, not `kilo`. Other resource
+  attributes include `service.version`, `deployment.environment.name`,
+  `opencode.client`, `opencode.run`, and `service.instance.id`.
+- Tool spans are named `Tool.execute` and carry `tool.name`, `session.id`,
+  `message.id`, and `tool.call_id` (absent when the call has no ID)
+  ([tools.ts](https://github.com/Kilo-Org/kilocode/blob/v7.11.3/packages/opencode/src/session/tools.ts)).
+  The official docs also list request spans with `http.method`, `http.path`,
+  and `opencode.*` params. This review did not find those in the source.
 
-**Token usage — thin in OTLP.** The AI SDK used to emit `gen_ai.*`/`ai.*`
-spans (input/output/total tokens, mapped in the PostHog exporter), but
-**PR #9669 removed `gen_ai.*`/`ai.*` span emission entirely** for privacy.
-Kilo still tracks token usage internally (`getUsage`: input/output/reasoning
-and cache tokens, plus cost), and the PostHog analytics path captures
-`trackLlmCompletion` (`inputTokens`/`outputTokens`/`cacheReadTokens`/
-`cacheWriteTokens`/`cost`) and `trackSessionEnd` — but the OTLP-exported span
-story for tokens is now thin.
+**Token usage — none in OTLP.**
+[PR #9669](https://github.com/Kilo-Org/kilocode/pull/9669) removed the AI SDK
+`ai.*`/`gen_ai.*` spans for privacy, and `v7.11.3` still sets
+`experimental_telemetry: { isEnabled: false }`. No model or token attributes
+were found on the remaining spans. Kilo still sends token counts and cost to
+its own PostHog analytics (`trackLlmCompletion`).
 
-**Project/repo identity — not in OTLP.** The session model internally holds
-`projectID`, `workspaceID`, and `directory` (in the SQLite session store), but
-these are not exported as span attributes on the OTLP path — only `session.id`
-and `message.id` route params surface. To get a repo dimension you must inject
-it via `OTEL_RESOURCE_ATTRIBUTES`.
+**Project/repo identity — not in OTLP.** The session store holds `projectID`,
+`workspaceID`, and `directory`; no span attribute carrying them was found. To
+get a repo dimension, inject it via `OTEL_RESOURCE_ATTRIBUTES`.
+
+**Connector interaction.** Kilo's trace scope name is its service name
+([Effect `OtlpTracer`](https://github.com/Effect-TS/effect-smol/blob/effect%404.0.0-beta.83/packages/effect/src/unstable/observability/OtlpTracer.ts)),
+so by default it is `opencode`, the exact scope the OpenCode edge claims. Kilo
+emits none of the `ai.*` span names that edge rewrites, so the edge claims
+these groups and produces no canonical spans. This comes from source analysis
+and has not been run against a Kilo wire capture.
 
 ## Cursor
 
@@ -435,7 +459,7 @@ emits bare-named GenAI-semconv spans under scope `antigravity.otel`, which the
 GenAI edge claims and normalizes. See
 [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#antigravityotel).
 
-The connector does not sort Cline, Kilo, or Hermes today, and
+The connector does not support Cline, Kilo, or Hermes today, and
 the approved GenAI semconv design (which claims by instrumentation scope:
 `opentelemetry.instrumentation.openai_v2`, `opentelemetry.util.genai`,
 `strands.telemetry`, `github.copilot`, `antigravity.otel`) does not cover them
@@ -443,8 +467,8 @@ either.
 
 - **Cline** emits metrics/logs, not traces, so it does not fit a traces-edge
   normalizer.
-- **Kilo** emits `opencode.*`-namespaced spans and deliberately strips
-  `gen_ai.*`; no match.
+- **Kilo** emits no `ai.*`/`gen_ai.*` spans. Its default scope `opencode` does
+  match the OpenCode edge, which then produces nothing (see [Kilo](#kilo)).
 - **Cursor**: the native metrics/logs surface already feeds the connector's
   logs edge (re-verified against the 2026-08-22 wire reference: all ten log
   logs edge covers all ten log events and three metrics; `plugin.installed`
