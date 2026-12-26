@@ -219,6 +219,22 @@ func TestAPIErrorSetsErrorStatus(t *testing.T) {
 // Claude Code reports a 1-based attempt number, so a failed attempt maps
 // alongside a successful one. Int, double, and numeric-string values parse;
 // an unparsable one stays absent.
+// Claude Code 2.1.358 logs a failed stream attempt as api_request and, when no
+// retry follows, also as api_error with the same request_id (synthetic records).
+func TestAPIErrorSharingRequestIDGetsOwnSpanID(t *testing.T) {
+	edge := newRecordingEdge(t)
+	request := claudeRecord("api_request")
+	failure := claudeRecord("api_error")
+	for _, record := range []plog.LogRecord{request, failure} {
+		record.Attributes().PutStr("request_id", "req_01SYNTHETIC")
+	}
+	require.NoError(t, edge.ConsumeLogs(context.Background(), batch(t, ScopeName, request, failure)))
+	spans := flatten(edge.sink)
+	require.Equal(t, 2, spans.Len())
+	require.Equal(t, chatSpanID("req_01SYNTHETIC"), spans.At(0).SpanID())
+	require.NotEqual(t, spans.At(0).SpanID(), spans.At(1).SpanID())
+}
+
 func TestAttemptMapsOntoChatSpan(t *testing.T) {
 	edge := newRecordingEdge(t)
 	errorRecord := claudeRecord("api_error")

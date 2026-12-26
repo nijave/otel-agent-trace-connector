@@ -328,7 +328,7 @@ Per claimed record:
 | --- | --- |
 | Trace ID | the log record's `TraceId` |
 | Parent span ID | the log record's `SpanId` (the native interaction or tool-execution span, whose id the traces edge preserves) |
-| Span ID | the first 8 bytes of SHA-256(`request_id`) — deterministic, so replays produce the same id |
+| Span ID | the first 8 bytes of SHA-256(`request_id`), or of SHA-256(`request_id` + `/api_error`) for `api_error` — deterministic, so replays produce the same id |
 | Name | `chat <model>`, or bare `chat` without a model |
 | Kind | Client |
 | End time | the record timestamp (the `event.timestamp` attribute when the record timestamp is zero) |
@@ -369,12 +369,25 @@ with `capture_identity` off); every other log attribute (`speed`,
 attributes of 2.1.317, `vcs.*` — including a log-carried `vcs.repository.name` — and
 `process.working_directory`) drops.
 
-From 2.1.349 there is one `api_request` event per attempt, each with its own
-`cost_usd`, plus events for cancelled, failed, and background requests (filter
-`query_source` values `model_validation`, `quota_check`, `verify_api_key`
-upstream if you do not want them; the edge does not). The edge emits a span per
-record. The span id hashes `request_id`, so records that share one would get
-the same span id; this review did not verify whether attempts can share it.
+From 2.1.349 there is one `api_request` event per billed attempt, each with its
+own `cost_usd`, plus events for cancelled, failed, and background requests
+(filter `query_source` values `model_validation`, `quota_check`,
+`verify_api_key` upstream if you do not want them; the edge does not). The edge
+emits a span per record. An offline probe of 2.1.358 against a mock API
+(2026-12-25) showed:
+
+- A broken stream and its retry each give an `api_request` with usage and its
+  own `request_id`. The first has `request_status: failed`. The summed usage
+  equals the native `llm_request` span, so the chat spans do not count tokens
+  twice. A cancelled reply gives `request_status: cancelled`.
+- A retry after an HTTP 500 or 529 status gives no event for the rejected try.
+- When the last attempt is a broken stream, `api_request` and `api_error` can
+  share its `request_id`. The edge gives the two spans different ids. The
+  `api_error` span has no usage.
+- `request_status` drops, so the span of a failed or cancelled `api_request`
+  has status Unset.
+- Some `api_error` records carry no `request_id` (for example a socket error
+  after all retries). They drop, as below.
 
 Records without trace context (a zero `TraceId` or `SpanId`) and records
 without a `request_id` (the span id's input) drop. Clients that export logs
