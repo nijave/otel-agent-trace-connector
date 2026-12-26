@@ -35,7 +35,7 @@ OCB-built distribution for coding-agent traces:
 - **GenAI semconv sources:** normalizes native traces from
   `opentelemetry-instrumentation-openai-v2` (legacy and latest semconv
   spellings; util-genai ≥ 1.0b0 ignores `OTEL_SEMCONV_STABILITY_OPT_IN`),
-  direct `opentelemetry-util-genai` users, and the Strands Agents SDK into
+  its rename `opentelemetry-instrumentation-genai-openai`, direct `opentelemetry-util-genai` users, and the Strands Agents SDK into
   the same canonical vocabulary, stripping prompt/completion/tool content
   from canonical output.
 - **Pi:** normalizes native traces emitted by the
@@ -95,7 +95,7 @@ automatic. No per-source connector setting exists.
 | Claude Code (chats from logs) | logs | `com.anthropic.claude_code.events` records with `event.name` `api_request` or `api_error`, when `claude_code.chat_source: logs` | same telemetry env vars plus `OTEL_LOGS_EXPORTER=otlp` |
 | OpenCode | traces | instrumentation scope named exactly `opencode` | `experimental.openTelemetry: true` plus OTLP endpoint env vars |
 | GitHub Copilot | traces | instrumentation scope starting with `github.copilot` (GenAI-semconv edge) | `COPILOT_OTEL_ENABLED=true` or set `OTEL_EXPORTER_OTLP_ENDPOINT`; OTLP/HTTP or file exporter (`COPILOT_OTEL_FILE_EXPORTER_PATH`) |
-| openai-v2 / util-genai agents | traces | instrumentation scope starting with `opentelemetry.instrumentation.openai_v2` or `opentelemetry.util.genai` | standard OpenTelemetry SDK env vars |
+| openai-v2 / util-genai agents | traces | instrumentation scope starting with `opentelemetry.instrumentation.openai_v2` or `opentelemetry.util.genai`, or named exactly `opentelemetry.instrumentation.genai.openai` | standard OpenTelemetry SDK env vars |
 | Strands Agents SDK | traces | instrumentation scope starting with `strands.telemetry` | standard OpenTelemetry SDK env vars |
 | Pi | traces | instrumentation scope starting with `@amaster.ai/pi-telemetry`, or resource `telemetry.sdk.name` with the same prefix | install the `@amaster.ai/pi-telemetry` extension and enable its exporter (below) |
 | OpenHands | traces | instrumentation scope `lmnr.tracer` whose spans carry OpenHands marker span names or the `lmnr.association.properties.metadata.is_delegate=true` flag | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` plus `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf` |

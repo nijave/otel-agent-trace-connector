@@ -65,7 +65,8 @@ trace vocabulary. It exposes two edges under a single component type,
   `execute_tool <tool>`.
 - **GenAI semconv (traces → traces):** claims resource groups whose
   instrumentation scope starts with `opentelemetry.instrumentation.openai_v2`,
-  `opentelemetry.util.genai`, or `strands.telemetry`; normalizes
+  `opentelemetry.util.genai`, or `strands.telemetry`, or is named exactly
+  `opentelemetry.instrumentation.genai.openai`; normalizes
   `chat`/`invoke_agent`/`execute_tool` spans
   into the canonical vocabulary and strips content-bearing attributes and
   events. Claude Code groups keep priority, so a group is never emitted twice.

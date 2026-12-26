@@ -1,5 +1,5 @@
 """Minimal ad-hoc agent: one chat completion against OpenRouter's
-OpenAI-compatible endpoint, instrumented by opentelemetry-instrumentation-openai-v2.
+OpenAI-compatible endpoint, instrumented by opentelemetry-instrumentation-genai-openai.
 run.sh sets OTEL_SERVICE_NAME and runs this once."""
 
 import os
@@ -7,7 +7,7 @@ import os
 from openai import OpenAI
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
+from opentelemetry.instrumentation.genai.openai import OpenAIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 

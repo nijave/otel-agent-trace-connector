@@ -6,9 +6,7 @@ if [ -z "${OPENAI_API_KEY:-}" ]; then
   exit 2
 fi
 
-# One run. opentelemetry-util-genai >= 1.0b0 ignores
-# OTEL_SEMCONV_STABILITY_OPT_IN (is_experimental_mode() always returns true), so
-# the pinned util-genai 1.1b0 always emits on the opentelemetry.util.genai.handler
-# scope with gen_ai.provider.name; a second opt-in run produced identical spans.
+# One run. genai-openai has a single semconv mode, so there is no
+# OTEL_SEMCONV_STABILITY_OPT_IN variant to cover.
 OTEL_SERVICE_NAME=openai-adhoc \
   timeout --signal=TERM "${E2E_AGENT_TIMEOUT:-10m}" python /work/agent.py

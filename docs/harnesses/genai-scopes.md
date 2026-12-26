@@ -59,9 +59,8 @@ originals.
 Scope `opentelemetry.instrumentation.openai_v2`. Upstream renamed the
 package to `opentelemetry-instrumentation-genai-openai`, developed in
 `open-telemetry/opentelemetry-python-genai` (the copy in
-opentelemetry-python-contrib now receives only security patches); the
-renamed package emits through the util-genai handler scope in the next
-section, so this scope covers only the old package.
+opentelemetry-python-contrib now receives only security patches); this scope
+covers only the old package (see the renamed package's section below).
 
 Even the old package now emits chat spans on the util-genai scope:
 opentelemetry-util-genai 1.0b0 removed the `OTEL_SEMCONV_STABILITY_OPT_IN`
@@ -119,6 +118,24 @@ the keys below:
 | `gen_ai.tool.definitions` / `gen_ai.system_instructions` | invoke_agent, chat | — | dropped (content behind the capture opt-in) |
 | `gen_ai.tool.call.arguments` / `gen_ai.tool.call.result` | execute_tool | — | dropped (content) |
 | `gen_ai.input.messages` / `gen_ai.output.messages` | all | — | dropped (content; log-event mode never reaches this edge) |
+
+#### opentelemetry-instrumentation-genai-openai
+
+Scope `opentelemetry.instrumentation.genai.openai` (1.2b0 and later; 1.1b0 used
+the util-genai scope above), claimed by exact name. The statuses come from
+source and an offline run of 1.4b0 against a mock server (2026-12-25), not a
+live capture. Chat spans carry the util-genai keys above plus these:
+
+| Raw key | Span type | Canonical key | Status |
+|---|---|---|---|
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (absent when the response reports no tier; this edge maps the key from any claimed scope) |
+| `gen_ai.request.service_tier` | chat | — | dropped (the requested tier, not the one that served) |
+| `gen_ai.usage.cache_write.input_tokens` | chat | same | kept (absent when the response reports none, including the Responses API run) |
+| `gen_ai.usage.cache_read.input_tokens` / `reasoning.output_tokens` | chat | same | kept (absent when the response reports none) |
+| `gen_ai.request.stream` / `gen_ai.response.time_to_first_chunk` | chat | same | kept (absent unless the call is streamed) |
+| `gen_ai.request.temperature` / `seed` / `stop_sequences` | chat | — | dropped |
+| `gen_ai.embeddings.dimension.count` | embeddings | — | dropped |
+| `openai.response.system_fingerprint` / `openai.api.type` | chat | — | dropped |
 
 #### strands.telemetry
 
