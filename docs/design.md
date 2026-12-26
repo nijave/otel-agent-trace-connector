@@ -704,6 +704,14 @@ Claude edge, the normalizer stays stateless and rewrites whatever each export
 contains: OpenCode fragments its output, children can land without their
 ancestors, and backends reassemble by the preserved IDs.
 
+OpenCode 2.x has no AI SDK spans. Its scope is `effect`, shared by every Effect
+application, so the edge also claims that scope when `service.name` is
+`opencode`, and maps `SessionStep.attempt`, `LLM.stream`, and `Tool.execute`
+onto the same three canonical spans. Usage is only on the step span, and
+copying it onto the chat span would need state: the stream span ends first and
+can export in an earlier batch. The matrix is in
+[harnesses/opencode.md](harnesses/opencode.md#opencode-2x).
+
 ## Pi normalization
 
 The Pi coding agent has no native OTLP export; the

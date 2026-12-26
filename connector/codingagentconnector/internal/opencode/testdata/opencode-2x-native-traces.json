@@ -1,0 +1,651 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "telemetry.sdk.name",
+            "value": {
+              "stringValue": "effect"
+            }
+          },
+          {
+            "key": "telemetry.sdk.language",
+            "value": {
+              "stringValue": "nodejs"
+            }
+          },
+          {
+            "key": "telemetry.sdk.version",
+            "value": {
+              "stringValue": "4.1.0"
+            }
+          },
+          {
+            "key": "deployment.environment.name",
+            "value": {
+              "stringValue": "latest"
+            }
+          },
+          {
+            "key": "opencode.client",
+            "value": {
+              "stringValue": "cli"
+            }
+          },
+          {
+            "key": "opencode.run",
+            "value": {
+              "stringValue": "8fb594bb"
+            }
+          },
+          {
+            "key": "service.instance.id",
+            "value": {
+              "stringValue": "8fb594bb"
+            }
+          },
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "opencode"
+            }
+          },
+          {
+            "key": "service.version",
+            "value": {
+              "stringValue": "2.6.7"
+            }
+          }
+        ],
+        "droppedAttributesCount": 0
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "effect",
+            "version": "4.1.0"
+          },
+          "spans": [
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "b5835297ae87c5ba",
+              "parentSpanId": "cdffe0ad41e8d992",
+              "name": "LLM.compile",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343504831587",
+              "endTimeUnixNano": "1798252343506580568",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "bce2356f3015e503",
+              "parentSpanId": "70baddaf5d212ccd",
+              "name": "LLM.compile",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343507984574",
+              "endTimeUnixNano": "1798252343508552248",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "telemetry.sdk.name",
+            "value": {
+              "stringValue": "effect"
+            }
+          },
+          {
+            "key": "telemetry.sdk.language",
+            "value": {
+              "stringValue": "nodejs"
+            }
+          },
+          {
+            "key": "telemetry.sdk.version",
+            "value": {
+              "stringValue": "4.1.0"
+            }
+          },
+          {
+            "key": "deployment.environment.name",
+            "value": {
+              "stringValue": "latest"
+            }
+          },
+          {
+            "key": "opencode.client",
+            "value": {
+              "stringValue": "cli"
+            }
+          },
+          {
+            "key": "opencode.run",
+            "value": {
+              "stringValue": "8fb594bb"
+            }
+          },
+          {
+            "key": "service.instance.id",
+            "value": {
+              "stringValue": "8fb594bb"
+            }
+          },
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "opencode"
+            }
+          },
+          {
+            "key": "service.version",
+            "value": {
+              "stringValue": "2.6.7"
+            }
+          }
+        ],
+        "droppedAttributesCount": 0
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "effect",
+            "version": "4.1.0"
+          },
+          "spans": [
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "cdffe0ad41e8d992",
+              "parentSpanId": "1ac22d524d060015",
+              "name": "LLM.stream",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343504726828",
+              "endTimeUnixNano": "1798252344411303285",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "openrouter"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "z-ai/glm-5.3-flash"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "a9de37f35773958a",
+              "parentSpanId": "1ac22d524d060015",
+              "name": "SessionRunner.flush",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344411326884",
+              "endTimeUnixNano": "1798252344411370484",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "0aad1b8f21ae0fca",
+              "parentSpanId": "4fa81a5708ad4164",
+              "name": "ShellTool.prepare",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344442056866",
+              "endTimeUnixNano": "1798252344444508901",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "call_f7e6d8874d1143319456e602"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "048e30ea407c9e38",
+              "parentSpanId": "1ac22d524d060015",
+              "name": "Tool.execute",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344413124116",
+              "endTimeUnixNano": "1798252344529081476",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.name",
+                  "value": {
+                    "stringValue": "shell"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "call_f7e6d8874d1143319456e602"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "build"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "1ac22d524d060015",
+              "parentSpanId": "7bfab83260ee100d",
+              "name": "SessionStep.attempt",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343504378851",
+              "endTimeUnixNano": "1798252344540811454",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "openrouter"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "z-ai/glm-5.3-flash"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "build"
+                  }
+                },
+                {
+                  "key": "opencode.llm.first_output_ms",
+                  "value": {
+                    "intValue": 596
+                  }
+                },
+                {
+                  "key": "gen_ai.response.finish_reasons",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "tool-calls"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": 5936
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": 65
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_read.input_tokens",
+                  "value": {
+                    "intValue": 0
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_creation.input_tokens",
+                  "value": {
+                    "intValue": 0
+                  }
+                },
+                {
+                  "key": "opencode.usage.cost_usd",
+                  "value": {
+                    "doubleValue": 0.00040144
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "7bfab83260ee100d",
+              "parentSpanId": "8e070797b2d8d5e9",
+              "name": "SessionRunner.runStep",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343500990116",
+              "endTimeUnixNano": "1798252344540863314",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "789e438a5543f883",
+              "parentSpanId": "095fcb1ef499fb43",
+              "name": "LLM.compile",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344550451194",
+              "endTimeUnixNano": "1798252344551676762",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "095fcb1ef499fb43",
+              "parentSpanId": "5c64d4b360877427",
+              "name": "LLM.stream",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344550376005",
+              "endTimeUnixNano": "1798252344964167422",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "openrouter"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "z-ai/glm-5.3-flash"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "0e496e295f0d5227",
+              "parentSpanId": "5c64d4b360877427",
+              "name": "SessionRunner.flush",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344964188292",
+              "endTimeUnixNano": "1798252344964210742",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "5c64d4b360877427",
+              "parentSpanId": "41c94a9e0701b4b8",
+              "name": "SessionStep.attempt",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344550231107",
+              "endTimeUnixNano": "1798252344974805572",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "openrouter"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "z-ai/glm-5.3-flash"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "build"
+                  }
+                },
+                {
+                  "key": "opencode.llm.first_output_ms",
+                  "value": {
+                    "intValue": 412
+                  }
+                },
+                {
+                  "key": "gen_ai.response.finish_reasons",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "stop"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": 6012
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": 4
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_read.input_tokens",
+                  "value": {
+                    "intValue": 5888
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_creation.input_tokens",
+                  "value": {
+                    "intValue": 0
+                  }
+                },
+                {
+                  "key": "opencode.usage.cost_usd",
+                  "value": {
+                    "doubleValue": 0.000385852
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "41c94a9e0701b4b8",
+              "parentSpanId": "8e070797b2d8d5e9",
+              "name": "SessionRunner.runStep",
+              "kind": 1,
+              "startTimeUnixNano": "1798252344547781902",
+              "endTimeUnixNano": "1798252344976034939",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

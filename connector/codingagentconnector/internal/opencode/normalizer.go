@@ -25,7 +25,8 @@ const (
 	wireToolCall   = "ai.toolCall"
 )
 
-// opencodeTraceNormalizer rewrites OpenCode's native Vercel AI SDK spans into
+// opencodeTraceNormalizer rewrites OpenCode's native spans (1.x Vercel AI SDK
+// spans here, 2.x Effect spans in v2.go) into
 // the canonical vocabulary and drops everything else OpenCode exports. It is
 // stateless: children can land in exports without their ancestors, so each
 // batch is rewritten as-is and backends reassemble by the preserved IDs.
@@ -64,14 +65,23 @@ func (n *opencodeTraceNormalizer) ConsumeTraces(ctx context.Context, input ptrac
 			ss := rs.ScopeSpans().AppendEmpty()
 			inputScopeSpans.Scope().CopyTo(ss.Scope())
 			spans := ss.Spans()
+			v2 := isV2Scope(inputResourceSpans, inputScopeSpans)
 			for k := 0; k < inputScopeSpans.Spans().Len(); k++ {
 				wire := inputScopeSpans.Spans().At(k)
-				if !isClaimedSpan(wire.Name()) {
+				claimed := isClaimedSpan
+				if v2 {
+					claimed = isClaimedV2Span
+				}
+				if !claimed(wire.Name()) {
 					continue
 				}
 				span := spans.AppendEmpty()
 				copySpanMetadata(wire, span)
-				normalizeSpan(wire, span, version, resourceSessionID, n.captureIdentity)
+				if v2 {
+					normalizeV2Span(wire, span, version)
+				} else {
+					normalizeSpan(wire, span, version, resourceSessionID, n.captureIdentity)
+				}
 			}
 		}
 		rs.ScopeSpans().RemoveIf(func(ss ptrace.ScopeSpans) bool { return ss.Spans().Len() == 0 })
@@ -84,11 +94,12 @@ func (n *opencodeTraceNormalizer) ConsumeTraces(ctx context.Context, input ptrac
 }
 
 // containsOpenCodeSpans reports whether any scope in the group is OpenCode's
-// native tracer. Exact match: prefixed scopes such as opencode.* plugins or
+// native tracer (1.x, or 2.x per isV2Scope). Exact match: prefixed scopes such as opencode.* plugins or
 // Kilo's com.opencode are separate surfaces this edge must not claim.
 func containsOpenCodeSpans(resourceSpans ptrace.ResourceSpans) bool {
 	for i := 0; i < resourceSpans.ScopeSpans().Len(); i++ {
-		if resourceSpans.ScopeSpans().At(i).Scope().Name() == scopeName {
+		scope := resourceSpans.ScopeSpans().At(i)
+		if scope.Scope().Name() == scopeName || isV2Scope(resourceSpans, scope) {
 			return true
 		}
 	}

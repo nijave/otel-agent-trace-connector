@@ -40,7 +40,8 @@ trace vocabulary. It exposes two edges under a single component type,
   (`ai.streamText`, `ai.streamText.doStream`, `ai.toolCall`) into one
   `invoke_agent opencode` canonical trace per model step, dropping internal
   instrumentation spans and all content attributes. Claims groups whose
-  instrumentation scope is exactly named `opencode`.
+  instrumentation scope is exactly named `opencode`, and maps OpenCode 2.x
+  Effect spans (scope `effect`, `service.name=opencode`) onto the same tree.
 - **GitHub Copilot (traces → traces):** claims instrumentation scope
   `github.copilot` through the shared GenAI-semconv edge; spans rename via
   the standard operation table, and capture-gated content never reaches

@@ -1,11 +1,5 @@
 # OpenCode — OpenTelemetry signal reference
 
-> **The connector supports OpenCode 1.x only.** OpenCode 2.x (`@opencode/cli`)
-> no longer emits the Vercel AI SDK spans, and its spans use the `effect`
-> instrumentation scope, so the connector emits no canonical spans for it. See
-> [OpenCode 2.x](#opencode-2x-not-claimed). Everything else on this page
-> describes 1.x (`opencode-ai`) unless it says 2.x.
-
 OpenCode 1.x exports two independent native OTel paths: Vercel AI SDK **traces**
 (`ai.streamText`, `ai.streamText.doStream`, `ai.toolCall` plus internal
 Effect noise) in the native `opencode` scope, and separate Effect **logs**.
@@ -16,43 +10,21 @@ Effect spans, Effect logs, and non-`opencode` scopes. See
 [canonical attributes](../canonical-attributes.md) for the shared vocabulary
 and the policy behind it.
 
+**OpenCode 2.x** (`@opencode/cli`) emits different spans and has its own
+[section](#opencode-2x). Outside that section this page describes 1.x.
+
 ## Signal support
 
 | Signal | Native support | Connector support |
 | --- | --- | --- |
-| Traces | native since v1.4.5 (2026-04-15, "Export AI SDK telemetry spans to OTLP trace backends"); Vercel AI SDK spans in the native `opencode` scope, exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `experimental.openTelemetry: true` (the key is still under `experimental` in 1.19.6); absent when `OPENCODE_EXPERIMENTAL_NATIVE_LLM=true` routes a supported provider around the AI SDK. 2.x exports Effect spans in the `effect` scope instead | 1.x: traces edge (below); 2.x: none |
+| Traces | native since v1.4.5 (2026-04-15, "Export AI SDK telemetry spans to OTLP trace backends"); Vercel AI SDK spans in the native `opencode` scope, exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `experimental.openTelemetry: true` (the key is still under `experimental` in 1.19.6); absent when `OPENCODE_EXPERIMENTAL_NATIVE_LLM=true` routes a supported provider around the AI SDK. 2.x exports Effect spans in the `effect` scope instead | traces edge: [1.x](#traces), [2.x](#opencode-2x) |
 | Logs | native — Effect spans/logs, exported whenever `OTEL_EXPORTER_OTLP_ENDPOINT` points at a collector, independent of the trace path | not consumed |
 | Metrics | none native in 1.x or 2.x (OpenCode registers only OTLP trace and log exporters); available only via plugins | not applicable |
 
 Last verified: Traces, Logs, and Metrics 2026-12-25 against OpenCode 1.19.6
-and 2.6.7, by source and docs review, not a wire capture. The last wire capture
-is OpenCode 1.19.3 (2026-10-19), the version the live e2e pins.
-
-## OpenCode 2.x (not claimed)
-
-OpenCode 2 is a rewrite published as `@opencode/cli` (2.6.7 on 2026-12-22). The
-1.x package, `opencode-ai`, has 1.19.6 as its `latest` tag. From the 2.6.7
-source:
-
-- `experimental.openTelemetry` is listed as an unsupported V1 field and is
-  ignored. No package imports the Vercel AI SDK spans' producer (`ai`).
-- Traces and logs export over OTLP/HTTP JSON when
-  `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The background service is a separate
-  process, so the variable must be set on it too.
-- Effect 4.1.0's tracer puts every span in the instrumentation scope `effect`
-  (resource `service.name` = `opencode`). The connector's OpenCode edge claims
-  only the scope `opencode`, and no other edge claims `effect`.
-- Some spans carry GenAI semantic-convention attributes, which the connector
-  does not read:
-
-| 2.x span | Attributes |
-|---|---|
-| `SessionStep.attempt` | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.agent.name`, `session.id`; when present: `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens` / `output_tokens` / `cache_read.input_tokens` / `cache_creation.input_tokens`, `error.type`, `opencode.llm.first_output_ms`, `opencode.retry.attempt` |
-| `LLM.stream` | `gen_ai.provider.name`, `gen_ai.request.model`, `session.id` |
-| `Tool.execute` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.agent.name`, `session.id` |
-
-Supporting 2.x needs a new claim profile and normalizer, and a wire capture to
-confirm the shape above.
+and 2.6.7, by source and docs review. 2.6.7 traces also have a wire capture
+([OpenCode 2.x](#opencode-2x)). The last 1.x wire capture is 1.19.3 (2026-10-19),
+the version the live e2e pins.
 
 ## Traces
 
@@ -219,7 +191,7 @@ The connector writes these itself rather than remapping them from raw keys:
 
 ### Native support
 
-This section describes 1.x; for 2.x see [OpenCode 2.x](#opencode-2x-not-claimed).
+This section describes 1.x; for 2.x see [OpenCode 2.x](#opencode-2x).
 
 OpenCode's second native path — Effect spans (`Tool.execute` with
 `tool.name`/`message.id`/`tool.call_id`) and Effect **logs** — exports
@@ -260,6 +232,45 @@ Not applicable — the connector only registers `logs-to-traces` and
 (`connector/codingagentconnector/factory.go`); it does not process,
 transform, or filter OTel metrics for any harness, and neither plugin above
 is native to OpenCode itself.
+
+## OpenCode 2.x
+
+OpenCode 2 is a rewrite published as `@opencode/cli`. It exports Effect spans
+over OTLP/HTTP JSON when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The background
+service is a separate process, so the variable must be set on it too. 2.x
+ignores `experimental.openTelemetry` and emits no `ai.*` spans. Its instrumentation
+scope is `effect`, which every Effect application uses, so the connector claims
+it only when the resource `service.name` is `opencode` (hardcoded by OpenCode).
+Verified by wire capture of 2.6.7 (2026-12-25) against `z-ai/glm-5.3-flash` on
+OpenRouter. The live e2e still pins 1.x, so it does not cover 2.x.
+
+Headline coverage gaps:
+
+- **Chat spans carry no token usage or cost.** Both are only on the step span,
+  which maps to `invoke_agent`. Sum usage there, not on `chat` spans.
+- No reasoning or total token counts, no response id or response model.
+- The session-title model call produces no claimed span.
+
+| Raw span | Canonical span |
+|---|---|
+| `SessionStep.attempt` | `invoke_agent opencode` (re-rooted), one per model step |
+| `LLM.stream` | `chat <model>` |
+| `Tool.execute` | `execute_tool <tool>` (the shell tool is `shell`) |
+| everything else | dropped |
+
+| Raw key (span) | Canonical key | Status |
+|---|---|---|
+| `session.id` (step) | `gen_ai.conversation.id` | mapped |
+| `gen_ai.provider.name`, `gen_ai.request.model` (step, stream) | same | mapped |
+| `gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens` (step) | same | mapped (absent when the step reports no usage) |
+| `gen_ai.usage.cache_creation.input_tokens` (step) | `gen_ai.usage.cache_write.input_tokens` | mapped (absent when the step reports no usage; 0 in the capture) |
+| `opencode.usage.cost_usd` (step) | `coding_agent.usage.cost` | mapped (absent when the step reports no usage; OpenCode's estimate, 0 for unpriced models) |
+| `gen_ai.response.finish_reasons` (step) | same | mapped (absent when the stream ends without a finish) |
+| `gen_ai.tool.name`, `gen_ai.tool.call.id` (tool) | same | mapped |
+| `gen_ai.agent.name` (step, tool) | — | dropped (the OpenCode mode, such as `build`; the root's agent name is `opencode`) |
+| `opencode.llm.first_output_ms` (step) | — | dropped (measured from step start, on a span other than `chat`) |
+| `error.type`, `opencode.retry.attempt` (step) | — | dropped (span status is kept) |
+| `session.id` (stream, tool) | — | dropped (the root carries the conversation id) |
 
 ## Sources
 
