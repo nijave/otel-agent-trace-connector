@@ -140,6 +140,7 @@ func normalizePiSpan(span ptrace.Span, version string) (child, native bool) {
 		attrs.CopyTo(wire)
 		return true, true
 	}
+	aux := auxiliarySource(span)
 	switch name := span.Name(); {
 	case name == turnSpanName:
 		span.SetName("invoke_agent pi")
@@ -151,7 +152,7 @@ func normalizePiSpan(span ptrace.Span, version string) (child, native bool) {
 		attrs.PutStr("gen_ai.agent.name", "pi")
 		attrs.PutStr("coding_agent.source.event", turnSpanName)
 		putConversationID(attrs, wire)
-	case strings.HasPrefix(name, generation):
+	case strings.HasPrefix(name, generation), aux != "":
 		child = true
 		// requestedModel is the model the caller asked for; model is what the
 		// gateway records, prefixed with the provider. The canonical request
@@ -159,13 +160,23 @@ func normalizePiSpan(span ptrace.Span, version string) (child, native bool) {
 		// "<prefix>/<requestedModel>" pair reveals a provider.
 		requestedModel := firstSpanString(span, "requestedModel")
 		model := firstSpanString(span, "model")
+		event := generation
+		if aux != "" {
+			// Without a requested model, an auxiliary span's model is only the
+			// session's configured one or unknown/unknown. Outside a turn it is
+			// the root of its own trace.
+			event, child = aux, !span.ParentSpanID().IsEmpty()
+			if requestedModel == "" {
+				model = ""
+			}
+		}
 		requestModel := requestedModel
 		if requestModel == "" {
 			requestModel = model
 		}
 		span.SetName("chat" + optionalNameSuffix(requestModel))
 		attrs.PutStr("gen_ai.operation.name", "chat")
-		attrs.PutStr("coding_agent.source.event", generation)
+		attrs.PutStr("coding_agent.source.event", event)
 		if requestModel != "" {
 			attrs.PutStr("gen_ai.request.model", requestModel)
 		}
@@ -193,6 +204,19 @@ func normalizePiSpan(span ptrace.Span, version string) (child, native bool) {
 	}
 	attrs.CopyTo(wire)
 	return child, true
+}
+
+// auxiliarySource returns the source of a model call the extension reports
+// outside the agent loop, or "" for any other span. Span names carry
+// producer-chosen text, so the source attribute is the discriminator. The
+// "tool" source stays unrecognized: it reports a tool result's usage, which for
+// a subagent tool repeats generations the subagent already traced.
+func auxiliarySource(span ptrace.Span) string {
+	switch source := firstSpanString(span, "source"); source {
+	case "compaction", "branch_summary":
+		return source
+	}
+	return ""
 }
 
 // reparentOrphans repairs hierarchy inside a batch: canonical children
@@ -348,8 +372,12 @@ func mapUsage(attrs, wire pcommon.Map) {
 // mapCost copies the harness's per-request cost estimate onto
 // coding_agent.usage.cost (USD, double). The serialized object's cost.total
 // wins; the 0.1.9 wire's flat usage.cost.total is the fallback. Nothing maps
-// when neither parses as a number.
+// when neither parses as a number, or when costSource is unknown: the extension
+// reports an unpriced model's cost as 0.
 func mapCost(attrs, wire pcommon.Map, blob map[string]any) {
+	if value, ok := wire.Get("costSource"); ok && value.Str() == "unknown" {
+		return
+	}
 	if cost, ok := blob["cost"].(map[string]any); ok {
 		if total, ok := blobFloat(cost, "total"); ok {
 			attrs.PutDouble("coding_agent.usage.cost", total)
