@@ -553,7 +553,7 @@ Scope-name matching, evaluated per scope-spans block:
 | `opentelemetry.instrumentation.openai_v2` (prefix) | openai-v2 default mode |
 | `opentelemetry.util.genai` (prefix) | openai-v2 experimental mode and direct util-genai users |
 | `strands.telemetry` (prefix) | Strands Agents SDK built-in tracer |
-| `github.copilot` (prefix) | GitHub Copilot CLI and VS Code Copilot Chat |
+| `github.copilot` (prefix) | GitHub Copilot runtime (CLI, app, VS Code Agent Host and extension-hosted sessions) |
 | `antigravity.otel` (prefix) | Antigravity CLI (`agy`) `Stop`-hook exporter |
 
 Within a claimed group, the normalizer retains only spans from matched GenAI

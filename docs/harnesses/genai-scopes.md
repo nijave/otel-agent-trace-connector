@@ -15,8 +15,8 @@ and the policy behind it.
 | Signal  | openai-v2 / util-genai | strands.telemetry | github.copilot | antigravity.otel |
 | ------- | ----------------------- | ------------------ | --------------- | ----------------- |
 | Traces  | native | native | native | via `Stop` hook (`examples/antigravity-hook`) |
-| Logs    | opt-in `gen_ai.client.inference.operation.details` log events | none | CLI: none; VS Code Chat: unbadged "events" | none |
-| Metrics | native (GenAI-semconv histograms) | native (in-tree `MetricsClient`) | native (both surfaces) | none |
+| Logs    | opt-in `gen_ai.client.inference.operation.details` log events | none | Copilot runtime: none; VS Code Local harness: OTLP log records | none |
+| Metrics | native (GenAI-semconv histograms) | native (in-tree `MetricsClient`) | native (runtime and VS Code Local harness) | none |
 
 Connector support for all four emitter families: traces edge (see
 [docs/otel-signals.md](../otel-signals.md)). Last verified: Traces, Logs and
@@ -34,11 +34,12 @@ emitted by the reference `Stop`-hook script
 OTLP exporter. `opentelemetry-instrumentation-openai_v2` and
 `opentelemetry-util-genai` emit standard GenAI-semconv spans from any Python
 app instrumenting the OpenAI SDK. `strands.telemetry.tracer` emits spans from
-the Strands Agents SDK's own tracer. `github.copilot` covers both Copilot CLI
-(OTel export since v1.0.4) and VS Code Copilot Chat, each stamping
-`invoke_agent`/`chat`/`execute_tool` spans; VS Code Copilot Chat adds
-`execute_hook` spans, while Copilot CLI records hooks as span events since
-v1.0.12.
+the Strands Agents SDK's own tracer. `github.copilot` is the default scope of
+the Copilot runtime (Copilot CLI since v1.0.4, the GitHub Copilot app, and VS
+Code Copilot sessions on Agent Host or extension-hosted), which stamps
+`invoke_agent`/`chat`/`execute_tool` spans and records hooks as span events.
+VS Code's deprecated Local harness is a different emitter: its scope is its
+service name (`copilot-chat` by default), so this edge does not claim it.
 
 ### Connector mapping
 
@@ -170,10 +171,26 @@ wire name.
 
 #### github.copilot
 
-Scope `github.copilot` (prefix match tolerates sub-scopes). Covers GitHub
-Copilot CLI and VS Code Chat extensions. Copilot CLI lets
-`COPILOT_OTEL_SOURCE_NAME` override the scope name; any value outside the
-prefix leaves its spans unclaimed by this edge.
+Scope `github.copilot` (prefix match tolerates sub-scopes). Covers the Copilot
+runtime shared by Copilot CLI, the GitHub Copilot app, and VS Code Copilot
+sessions on Agent Host or extension-hosted. The default `service.name` is
+`github-copilot`. `COPILOT_OTEL_SOURCE_NAME` overrides the scope name; any value
+outside the prefix leaves the spans unclaimed by this edge.
+
+Headline caveats:
+
+- **VS Code Local harness is not claimed.** The `copilot-chat` extension names
+  its tracer after its service name (`copilot-chat` by default), not
+  `github.copilot`. This covers its foreground agent, its
+  `invoke_agent copilotcli` wrapper span, and its Claude agent spans. A claimed
+  runtime span under that wrapper keeps a parent span ID that canonical output
+  does not contain. The same applies to the Agent Host's
+  `vscode.agent_host.session` anchor if it carries no `gen_ai.operation.name`
+  (not checked).
+- **`github.copilot.cost` is not money.** GitHub documents it as a per-request
+  model multiplier used for billing. The edge still copies it to
+  `coding_agent.usage.cost`, so do not read Copilot values of that key as US
+  dollars.
 
 Wire drift: the pinned capture is a Copilot CLI 1.0.100 BYOK run against an
 OpenAI-compatible provider. Against the 1.0.80 capture it stopped stamping
@@ -184,31 +201,37 @@ OpenAI-compatible provider. Against the 1.0.80 capture it stopped stamping
 `process.exit.code` on `execute_tool`. All three additions fall outside the
 vocabulary, so they drop.
 
+The latest stable release at the 2026-12-25 review is 1.0.129, checked against
+GitHub's docs and the strings in its native runtime, not against a capture.
+Statuses marked "pinned capture" describe 1.0.100.
+
 | Raw key | Span type | Canonical key | Status |
 |---|---|---|---|
-| `gen_ai.provider.name` | all | `gen_ai.provider.name` | kept (absent when the producer omits it: Copilot CLI stamps it on `execute_tool` only when available, and VS Code Copilot Chat documents none on `execute_tool` or `execute_hook`; the pinned 1.0.100 capture carries it on every span) |
-| `gen_ai.conversation.id` | all | `gen_ai.conversation.id` | kept (absent when the producer omits it: VS Code Copilot Chat documents it on `invoke_agent` only; the pinned 1.0.100 CLI capture carries it on `invoke_agent`, `chat` and `execute_tool`) |
+| `gen_ai.provider.name` | all | `gen_ai.provider.name` | kept (absent when the producer omits it: the runtime stamps it on `execute_tool` only when available; the pinned 1.0.100 capture carries it on every span) |
+| `gen_ai.conversation.id` | all | `gen_ai.conversation.id` | kept (absent when the producer omits it; the pinned 1.0.100 CLI capture carries it on `invoke_agent`, `chat` and `execute_tool`) |
 | `gen_ai.agent.name` | invoke_agent | `gen_ai.agent.name` | kept (the rename subject for `invoke_agent <agent>`; absent when the producer omits it — the pinned 1.0.100 BYOK CLI capture does, leaving the bare `invoke_agent` name) |
 | `gen_ai.request.model` | chat, invoke_agent | same | kept (absent on `invoke_agent` when the producer omits it; the pinned 1.0.100 capture carries it on chat only) |
-| `gen_ai.request.max_tokens` | chat | same | kept (VS Code Copilot Chat only; Copilot CLI does not send it) |
-| `gen_ai.request.stream` | chat | same | kept (Copilot CLI streaming requests only; VS Code Copilot Chat sends no such key) |
-| `gen_ai.request.reasoning.level` | chat | same | kept (Copilot CLI since 1.0.64, only when the user sets a reasoning effort; absent in the pinned capture) |
+| `gen_ai.request.max_tokens` | chat | same | not provided (the runtime reference lists no such key; only the unclaimed Local harness documents it) |
+| `gen_ai.request.stream` | chat | same | kept (streaming requests only) |
+| `gen_ai.request.reasoning.level` | chat | same | kept (since 1.0.64, only when the user sets a reasoning effort; absent in the pinned capture) |
 | `gen_ai.response.finish_reasons` | chat, invoke_agent | same | kept |
-| `gen_ai.response.id` / `model` | chat | same | kept (VS Code Copilot Chat also stamps `gen_ai.response.model` on `invoke_agent`) |
-| `gen_ai.response.time_to_first_chunk` | chat | `gen_ai.response.time_to_first_chunk` | kept (seconds, double; Copilot CLI streaming requests only; VS Code Copilot Chat sends `copilot_chat.time_to_first_token` instead, which maps onto this key) |
-| `copilot_chat.time_to_first_token` | chat | `gen_ai.response.time_to_first_chunk` | mapped (VS Code Copilot Chat only; milliseconds → seconds, double, coerced the same way as the Strands legacy key; the legacy key drops after the copy and the canonical key wins when present; absent when the call is not streamed or no SSE token arrives before the response completes) |
+| `gen_ai.response.id` / `model` | chat | same | kept |
+| `gen_ai.response.time_to_first_chunk` | chat | `gen_ai.response.time_to_first_chunk` | kept (seconds, double; streaming requests only) |
+| `copilot_chat.time_to_first_token` | chat | `gen_ai.response.time_to_first_chunk` | mapped (milliseconds → seconds, double, coerced the same way as the Strands legacy key; the canonical key wins when present; absent from every claimed surface by default, because only the Local harness emits it) |
 | `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent | same | kept |
 | `gen_ai.usage.cache_read.input_tokens` | chat, invoke_agent | same | kept (only on requests that hit prompt cache; absent on `invoke_agent` in the pinned 1.0.100 capture, whose root carries none) |
-| `gen_ai.usage.cache_creation.input_tokens` / `cache_write.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (the pre-rename `cache_creation` spelling both surfaces document remaps onto the current registry key; a raw `cache_write` spelling already matches canonical and passes through; absent when the wire reports no cache writes, as in the pinned capture) |
+| `gen_ai.usage.cache_write.input_tokens` | chat, invoke_agent | same | kept (the runtime's spelling; absent when the wire reports no cache writes, as in the pinned capture) |
+| `gen_ai.usage.cache_creation.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (pre-rename spelling; absent from the runtime since at least 1.0.100, only the unclaimed Local harness still emits it) |
 | `gen_ai.usage.reasoning.output_tokens` | chat, invoke_agent | same | kept (only when the model reports reasoning tokens for that turn, and absent on `invoke_agent` when the producer does not sum them — the pinned 1.0.100 capture carries it on chat only) |
-| `gen_ai.usage.reasoning_tokens` | chat | `gen_ai.usage.reasoning.output_tokens` | mapped (VS Code Copilot Chat legacy spelling, usually dual-emitted beside the dotted key, which then wins; the legacy key drops after the copy, so it populates the canonical key only when the dotted one is absent) |
-| `gen_ai.agent.id` / `agent.version` | invoke_agent | same | kept (absent when the producer does not stamp them: the pinned 1.0.100 CLI capture omits both, 1.0.80 stamped `github.copilot.default`) |
+| `gen_ai.usage.reasoning_tokens` | chat | `gen_ai.usage.reasoning.output_tokens` | mapped (legacy spelling, used only when the dotted key is absent; absent from every claimed surface by default, because only the Local harness documents it) |
+| `gen_ai.usage.text.*` / `image.*` | not verified | — | dropped (in the 1.0.129 runtime, not in 1.0.100; undocumented, emission condition not verified) |
+| `gen_ai.agent.id` / `agent.version` | invoke_agent | same | kept (absent when the producer does not stamp them: the pinned 1.0.100 CLI capture omits both, 1.0.80 stamped `github.copilot.default`; the current reference lists `agent.id` when known and `agent.version` falling back to the runtime version) |
 | `gen_ai.agent.description` | invoke_agent | — | dropped |
 | `gen_ai.tool.call.id` / `gen_ai.tool.name` / `gen_ai.tool.type` | execute_tool | same | kept |
 | `gen_ai.tool.description` | execute_tool | — | dropped |
-| `server.address` / `server.port` | chat, invoke_agent | same | kept (Copilot CLI omits both on subagent `invoke_agent` spans; VS Code Copilot Chat sends only `server.address`, on `chat`) |
-| `github.copilot.cost` | chat | `coding_agent.usage.cost` | mapped (USD double, Copilot's own estimate; the pinned 1.0.100 BYOK capture reports `0`; absent when the span carries no numeric cost) |
-| `github.copilot.cost` | invoke_agent | — | dropped (session rollup of the chat costs) |
+| `server.address` / `server.port` | chat, invoke_agent | same | kept (absent on subagent `invoke_agent` spans) |
+| `github.copilot.cost` | chat | `coding_agent.usage.cost` | mapped (double billing multiplier, **not US dollars**, despite the canonical key; the pinned 1.0.100 BYOK capture reports `0`; absent when the span carries no double-typed value) |
+| `github.copilot.cost` | invoke_agent | — | dropped (invocation-level copy) |
 | `github.copilot.nano_aiu` | chat, invoke_agent | — | dropped |
 | `github.copilot.turn_id` / `interaction_id` | chat | — | dropped |
 | `github.copilot.server_duration` | chat | — | dropped |
@@ -216,14 +239,14 @@ vocabulary, so they drop.
 | `github.copilot.git.branch` / `repository` / `commit_sha`, `github.copilot.github.org` | invoke_agent | — | dropped (infrastructure identifiers, not operational signal) |
 | `github.copilot.context.custom_agent_names` / `mcp_server_names` / `skills` | invoke_agent | — | dropped |
 | `github.copilot.agent.type` | invoke_agent | — | dropped (`builtin`, `custom`, or `plugin`) |
-| `github.copilot.tool.parameters.*` | execute_tool | — | dropped (VS Code Copilot Chat tool parameters; some are content) |
+| `github.copilot.tool.parameters.*` | execute_tool | — | dropped (tool parameters; some are content) |
 | `github.copilot.hook.decision` / `duration` / `tool_names` | execute_hook | — | dropped |
 | `github.copilot.initiator` | chat | — | dropped (names the turn's initiator — `user` or `agent`) |
 | `process.executable.name` / `process.exit.code` | execute_tool | — | dropped (process bookkeeping for the tool call, not tool identity) |
-| `copilot_chat.*` | invoke_agent, chat, execute_hook | — | dropped (VS Code Copilot Chat legacy namespace, e.g. `repo.remote_url`, `turn_count`, `hook_input`; `time_to_first_token` is the one member that maps, onto `gen_ai.response.time_to_first_chunk`) |
-| `user.name` | invoke_agent | — | dropped (VS Code Copilot Chat identity capture) |
+| `copilot_chat.*` | invoke_agent, chat, execute_hook | — | dropped (Local harness legacy namespace, e.g. `repo.remote_url`, `turn_count`, `hook_input`; `time_to_first_token` is the one member that maps) |
+| `user.name` | invoke_agent | — | dropped (identity capture; Agent Host preserves it on runtime spans when the runtime emits it) |
 | `enduser.pseudo.id` | invoke_agent | `coding_agent.user.id` | mapped (only when `capture_identity` is on; absent on other span types) |
-| span events (e.g. `github.copilot.user.message`, `session.usage_info`, `session.shutdown`, `hook.start`, `sandbox.enforcement_state`, `exception`) | invoke_agent, chat, execute_tool | event names survive, attributes stripped to the vocabulary | kept as bare events (`session.usage_info` carries `github.copilot.current_tokens` / `token_limit` / `messages_length`, which drop) |
+| span events (e.g. `github.copilot.user.message`, `session.usage_info`, `session.shutdown`, `hook.start`, `sandbox.enforcement_state`, `gen_ai.client.operation.exception`) | invoke_agent, chat, execute_tool | event names survive, attributes stripped to the vocabulary | kept as bare events (`session.usage_info` carries `github.copilot.current_tokens` / `token_limit` / `messages_length`, which drop) |
 
 #### antigravity.otel
 
@@ -267,10 +290,10 @@ Across all five scopes there is no raw source for:
 | Canonical key | Emitter | Status |
 |---|---|---|
 | `gen_ai.usage.total_tokens` | openai_v2, util-genai, copilot, antigravity.otel | not provided (Strands provides it) |
-| `gen_ai.usage.cache_write.input_tokens` | openai_v2, antigravity.otel | not provided (util-genai and Copilot can emit the pre-rename `cache_creation` spelling, which maps; Strands provides the underscore variant; the pinned Copilot capture carries none) |
+| `gen_ai.usage.cache_write.input_tokens` | openai_v2, antigravity.otel | not provided (util-genai can emit the pre-rename `cache_creation` spelling, which maps; Copilot emits the canonical key; Strands provides the underscore variant; the pinned Copilot capture carries none) |
 | `gen_ai.usage.reasoning.output_tokens` | openai_v2, strands, antigravity.otel | not provided (Copilot provides it — directly, or via the legacy `reasoning_tokens` spelling this edge maps; util-genai can when the instrumentation sets it) |
-| `gen_ai.response.time_to_first_chunk` | openai_v2, antigravity.otel | not provided (openai-v2 2.4b0 records no TTFT; `agy` transcripts carry no TTFT); util-genai provides it through its shared stream wrappers; Strands provides it via the mapped legacy server key; Copilot CLI provides it directly (seconds, double) and VS Code Copilot Chat via the mapped `copilot_chat.time_to_first_token` key |
-| `coding_agent.usage.cost` | openai_v2, util-genai, strands, antigravity.otel | not provided (Copilot provides it) |
+| `gen_ai.response.time_to_first_chunk` | openai_v2, antigravity.otel | not provided (openai-v2 2.4b0 records no TTFT; `agy` transcripts carry no TTFT); util-genai provides it through its shared stream wrappers; Strands provides it via the mapped legacy server key; the Copilot runtime provides it directly (seconds, double) |
+| `coding_agent.usage.cost` | openai_v2, util-genai, strands, antigravity.otel | not provided (the edge fills it from Copilot's billing multiplier, which is not a dollar cost) |
 | `coding_agent.request.attempt` | all five | not provided (no emitter carries a per-request attempt or retry count) |
 | `coding_agent.agent.parent_id` | all five | not provided (Copilot's `gen_ai.agent.id` names the agent; no emitter names a parent) |
 
@@ -313,15 +336,12 @@ The three emitter families diverge here:
   `gen_ai.client.inference.operation.details` under
   `gen_ai_latest_experimental`) or an opt-in span-attribute mode
   (`gen_ai_span_attributes_only`).
-- **github.copilot**: Copilot CLI's docs scope OTel export to "traces and
-  metrics" only — no standalone logs signal, only span events
-  (`github.copilot.hook.start`, `exception`). VS Code Copilot Chat's docs
-  describe a third signal called "events"
-  (`gen_ai.client.inference.operation.details`,
-  `copilot_chat.session.start`, …); the OTel spec implements Events on top
-  of the Logs API, but the VS Code docs never call this "logs" or mention
-  `OTEL_LOGS_EXPORTER`, so treat it as logs-shaped rather than confirmed
-  logs.
+- **github.copilot**: the Copilot runtime exports traces and metrics only;
+  its lifecycle records are span events (`github.copilot.hook.start`,
+  `gen_ai.client.operation.exception`). VS Code's Local harness also exports
+  OTel log records through the Logs API, which its docs call "events"
+  (`gen_ai.client.inference.operation.details`, `copilot_chat.session.start`,
+  …).
 
 ### Connector mapping
 
@@ -349,18 +369,18 @@ emitter's logs or events signal.
   `strands.event_loop.cache_write.input.tokens`,
   `strands.model.time_to_first_token`. The TS SDK uses different instrument
   names: `gen_ai.agent.*` plus `gen_ai.server.time_to_first_token`.
-- **github.copilot**: native on both surfaces. Copilot CLI documents
-  GenAI-convention histograms (`gen_ai.client.operation.duration`,
-  `gen_ai.client.token.usage`,
-  `gen_ai.client.operation.time_to_first_chunk`,
-  `gen_ai.client.operation.time_per_output_chunk`,
-  `gen_ai.invoke_agent.duration`, `gen_ai.invoke_agent.inference_calls`,
-  `gen_ai.invoke_agent.tool_calls`, `gen_ai.invoke_workflow.duration`) plus
-  `github.copilot.*` vendor metrics (`tool.call.count`, `tool.call.duration`,
-  `agent.turn.count`, `mcp.server.connection.count`, `code.lines_added`,
-  `code.lines_removed`). VS Code Copilot Chat documents the two GenAI
-  histograms (`gen_ai.client.operation.duration`,
-  `gen_ai.client.token.usage`) plus `copilot_chat.*` extension metrics.
+- **github.copilot**: the runtime reference documents GenAI-convention metrics
+  (`gen_ai.client.operation.duration`, `gen_ai.client.inference.duration`,
+  `gen_ai.client.inference.operation.*_tokens`,
+  `gen_ai.client.inference.usage.*_tokens`,
+  `gen_ai.client.inference.time_to_first_chunk` /
+  `time_per_output_chunk`, `gen_ai.invoke_agent.*`,
+  `gen_ai.execute_tool.duration`, `gen_ai.invoke_workflow.duration`) and
+  `github.copilot.*` vendor metrics (tool calls, agent turns, MCP server
+  connections, lines changed, sandbox operations). It no longer lists
+  `gen_ai.client.token.usage`. The Local harness documents
+  `gen_ai.client.operation.duration`, `gen_ai.client.token.usage`, and
+  `copilot_chat.*` extension metrics.
 
 ### Connector mapping
 
@@ -394,16 +414,27 @@ metrics for any emitter.
   python/v1.54.0)
 - Strands logs docs: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/
   (verified 2026-10-19)
-- GitHub Copilot CLI OpenTelemetry: https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#opentelemetry-monitoring
-  (verified 2026-10-19)
+- GitHub Copilot OpenTelemetry reference (runtime attributes, metrics, events,
+  variables; source and docs review, not a wire capture):
+  https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/copilot/reference/enterprise-administrators/opentelemetry-reference.md
+  (verified 2026-12-25)
+- `@github/copilot-linux-x64` 1.0.100 and 1.0.129 npm packages, attribute-name
+  strings in `prebuilds/linux-x64/runtime.node` (the runtime source is not
+  public; a string shows the name exists, not when it is emitted; verified
+  2026-12-25)
 - GitHub Copilot CLI changelog (OTel in 1.0.4, hooks as span events in
-  1.0.12, `gen_ai.request.reasoning.level` and dotted usage keys in 1.0.64):
-  https://github.com/github/copilot-cli/blob/84a2bd392a397e3dafaa9a1212b2964c3bd694bc/changelog.md
-  (verified 2026-10-19)
-- VS Code Copilot Chat monitoring (chat-span `copilot_chat.time_to_first_token`
-  in milliseconds, and the legacy `gen_ai.usage.reasoning_tokens` alias of
-  `gen_ai.usage.reasoning.output_tokens`): https://code.visualstudio.com/docs/agents/guides/monitoring-agents
-  (verified 2026-10-19)
+  1.0.12, `gen_ai.request.reasoning.level` in 1.0.64, `copilot -p` export
+  restored in 1.0.119):
+  https://github.com/github/copilot-cli/blob/49a60cb4d6059c23a7b1d78e3a436dda4abc21b3/changelog.md
+  (verified 2026-12-25)
+- VS Code 1.151.1 Local harness tracer name and `service.name` default
+  (`node/otelServiceImpl.ts`, `common/otelConfig.ts`):
+  https://github.com/microsoft/vscode/tree/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/extensions/copilot/src/platform/otel
+  (verified 2026-12-25); Agent Host behavior:
+  https://github.com/microsoft/vscode/blob/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/src/vs/platform/agentHost/OTEL.md
+- VS Code monitoring guide:
+  https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/agents/guides/monitoring-agents.md
+  (verified 2026-12-25)
 - Traces attribute matrices: the pinned 2026-10-19 e2e captures (Copilot CLI
   1.0.100, strands-agents 1.61.1, openai-v2 2.4b0 with util-genai 1.1b0 and
   openai 3.35.1), committed as `internal/genai/testdata/*-raw.otlp.json`. The

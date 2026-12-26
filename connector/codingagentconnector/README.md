@@ -45,7 +45,8 @@ trace vocabulary. It exposes two edges under a single component type,
   `github.copilot` through the shared GenAI-semconv edge; spans rename via
   the standard operation table, and capture-gated content never reaches
   output. Per-request `github.copilot.cost` maps to `coding_agent.usage.cost`
-  on chat spans. Other vendor attributes drop under the closed canonical
+  on chat spans (GitHub documents that value as a billing multiplier, not a
+  dollar cost). Other vendor attributes drop under the closed canonical
   vocabulary.
 - **Antigravity CLI (traces → traces):** claims instrumentation scope
   `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py`)

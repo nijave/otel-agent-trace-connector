@@ -401,8 +401,10 @@ Vercel AI SDK spans. Plugin surfaces (`felixti/opencode-otel-plugin` GenAI
 semconv, `@devtheops/opencode-plugin-otel` OpenInference) remain future work.
 
 GitHub Copilot native traces follow the same path: the GenAI edge claims
-instrumentation scope `github.copilot` (CLI GA since v1.0.4; VS Code Chat
-speaks the identical vocabulary). The cloud coding agent has no OTLP export,
+instrumentation scope `github.copilot`, the Copilot runtime's default (CLI since
+v1.0.4, the GitHub Copilot app, and VS Code Agent Host and extension-hosted
+sessions). VS Code's deprecated Local harness scopes its spans `copilot-chat`,
+so the edge does not claim it. The cloud coding agent has no OTLP export,
 so its hooks path stays out of scope; the JetBrains extension shows no
 telemetry at all. Research record: verified against primary sources on
 2026-08-22.

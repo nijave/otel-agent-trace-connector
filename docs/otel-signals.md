@@ -35,7 +35,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **Claude Code** | native (beta, `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`) | native (`OTEL_LOGS_EXPORTER`) | native (8 counters) | traces |
 | **Codex** | native, opt-in (`otel.trace_exporter`, 0.163.0) | native (`codex.*` events) | native (counters + histograms) | logs (synthesizes traces) and traces (native edge) |
 | **Cursor** | none native (hook tooling only) | native (Enterprise beta) | native (Enterprise beta, 3 delta sums) | logs (synthesizes traces) |
-| **GitHub Copilot** (CLI + VS Code Chat) | native | VS Code Chat only, as unbadged "events"; CLI: none | native (both surfaces) | traces (GenAI edge) |
+| **GitHub Copilot** (runtime + VS Code Local harness) | native | VS Code Local harness only; runtime: none | native (both) | traces (GenAI edge; runtime only) |
 | **OpenCode** | native since v1.4.5 (2026-04-15) | native (Effect logs) | none native (plugins only) | traces |
 | **Pi** | via extension only (no built-in exporter) | via extension only — one of six surveyed | via extension only | traces (`@amaster.ai/pi-telemetry` only) |
 | **OpenHands** | native (via Laminar SDK) | none | none exported (in-process only) | traces |
@@ -86,27 +86,22 @@ signals. Each has its own enable switch and its own exporter."
 
 ## GitHub Copilot
 
-CLI and VS Code Chat diverge on logs. Sources: the
-[Copilot CLI reference's OpenTelemetry section](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#opentelemetry-monitoring)
-and [VS Code's agent monitoring guide](https://code.visualstudio.com/docs/agents/guides/monitoring-agents).
+The Copilot runtime (CLI, GitHub Copilot app, VS Code Agent Host and
+extension-hosted sessions) and VS Code's deprecated Local harness are different
+emitters. Sources: GitHub's
+[OpenTelemetry reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference)
+and [VS Code's agent monitoring guide](https://code.visualstudio.com/docs/agents/guides/monitoring-agents)
+(reviewed 2026-12-25).
 
-- **Traces**: native on both, `github.copilot` scope
-  (`invoke_agent`/`chat`/`execute_tool`) — already covered in
-  [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md).
-- **Logs**: Copilot CLI's docs explicitly scope OTel export to "traces and
-  metrics" only; it has span events (`github.copilot.hook.start`,
-  `exception`) but no standalone OTLP logs signal. VS Code Copilot Chat's
-  docs describe a third signal, "events" (`gen_ai.client.inference.operation.details`,
-  `copilot_chat.session.start`, …) — the OTel spec implements Events on top
-  of the Logs API, but GitHub's docs never call this "logs" or mention
-  `OTEL_LOGS_EXPORTER`, so treat it as logs-shaped rather than confirmed
-  logs.
-- **Metrics**: native on both. Copilot CLI documents GenAI-convention
-  histograms (`gen_ai.client.operation.duration`, `gen_ai.client.token.usage`)
-  plus vendor counters (`github.copilot.tool.call.count`,
-  `github.copilot.code.lines_added`). VS Code Chat documents a full
-  counter/histogram table under the same GenAI conventions plus
-  `copilot_chat.*` extension metrics.
+- **Traces**: native on both. The runtime uses the `github.copilot` scope; the
+  Local harness uses its service name (`copilot-chat`), which the connector does
+  not claim. See [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md#githubcopilot).
+- **Logs**: the runtime exports traces and metrics only. The Local harness also
+  exports "events" as OTel log records.
+- **Metrics**: native on both. The runtime documents `gen_ai.client.inference.*`,
+  `gen_ai.invoke_agent.*` and `github.copilot.*` instruments; the Local harness
+  documents `gen_ai.client.operation.duration`, `gen_ai.client.token.usage` and
+  `copilot_chat.*` instruments.
 - **Not OTel**: GitHub's org-level Copilot usage/activity REST and CSV APIs
   (e.g. `last_activity_at`, activity reports —
   [metrics-data docs](https://docs.github.com/en/copilot/reference/metrics-data))
@@ -194,7 +189,7 @@ that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
 
 - Claude Code monitoring: https://code.claude.com/docs/en/monitoring-usage
 - Claude Code Agent SDK observability: https://code.claude.com/docs/en/agent-sdk/observability
-- GitHub Copilot CLI OpenTelemetry: https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#opentelemetry-monitoring
+- GitHub Copilot OpenTelemetry reference: https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference
 - VS Code Copilot Chat monitoring: https://code.visualstudio.com/docs/agents/guides/monitoring-agents
 - GitHub Copilot usage/activity APIs (non-OTel): https://docs.github.com/en/copilot/reference/metrics-data
 - Claude Code monitoring metrics (eight counters, checked 2026-10-19):
