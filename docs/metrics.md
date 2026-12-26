@@ -409,20 +409,21 @@ same 8 instruments with only `tool.name` on the tool metrics.
 ## OpenCode plugin
 
 Verified from source (`@devtheops/opencode-plugin-otel`, `src/otel.ts` +
-handler files; v2.0.1, checked 2026-10-19). This is the extension path;
+handler files; v2.1.0, checked 2026-12-25). Plugin 2.x targets OpenCode 2 only
+(the OpenCode 1 plugin is on the `v1` branch). This is the extension path;
 native OpenCode OTel registers only OTLP trace and log exporters — no native
-metrics (see [docs/harnesses/opencode.md](harnesses/opencode.md)). v2 no
-longer emits `opencode.lines_of_code.count`/`.total`.
+metrics (see [docs/harnesses/opencode.md](harnesses/opencode.md)). Plugin 2.x
+does not emit `opencode.lines_of_code.count`/`.total`.
 
 **Common attributes on every metric point** (`ctx.commonAttrs`): `project.id`
-(always) + every user-configured `OPENCODE_SPAN_ATTRIBUTES` `key=value` pair.
+(absent when the plugin cannot resolve the session's project) + every user-configured `OPENCODE_SPAN_ATTRIBUTES` `key=value` pair.
 Every metric also carries `session.id`. Metric prefix `opencode.` is
 configurable via `OPENCODE_METRIC_PREFIX`.
 
 | Metric | Type | Attributes |
 | --- | --- | --- |
 | `opencode.session.count` | Counter | `session.id`, `is_subagent` (bool) |
-| `opencode.token.usage` | Counter | `session.id`, `model`, `agent`, `type` ∈ {input, output, reasoning, cacheRead, cacheCreation} |
+| `opencode.token.usage` | Counter | `session.id`, `model`, `agent`, `type` ∈ {input, output, reasoning, cacheRead, cacheCreation} (no `reasoning` when `OPENCODE_COMBINE_REASONING_TOKENS` folds it into `output`) |
 | `opencode.cost.usage` | Counter | `session.id`, `model`, `agent` |
 | `opencode.commit.count` | Counter | `session.id` |
 | `opencode.tool.duration` | Histogram | `session.id`, `tool_name`, `success` (bool) |
@@ -433,7 +434,7 @@ configurable via `OPENCODE_METRIC_PREFIX`.
 | `opencode.session.cost.total` | Histogram (var named `sessionCostGauge` but is a Histogram) | `session.id` |
 | `opencode.model.usage` | Counter | `session.id`, `model`, `provider`, `agent` |
 | `opencode.retry.count` | Counter | `session.id` |
-| `opencode.subtask.count` | Counter | `session.id`, `agent`, `agent.type`="subagent" |
+| `opencode.subtask.count` | Counter | `session.id`, `agent.type`="subagent" |
 
 ## No OTel metrics
 
@@ -464,8 +465,8 @@ layer).
   `cursor.surface` includes the `grok_bot` and `sdk` surfaces (checked
   2026-12-25).
 - **OpenCode plugin**: the `@devtheops` plugin's older catalog lists
-  `opencode.lines_of_code.*`; v2.0.1 no longer emits them (checked
-  2026-10-19).
+  `opencode.lines_of_code.*`; 2.x does not emit them (v2.1.0, checked
+  2026-12-25).
 - **Cline**: the npm/GitHub README catalog implies the turns/tokens/cost/
   cache/tools/api/workspace metrics record on `main`; the source deletes
   those call sites (v4.1.30, checked 2026-12-25).
@@ -497,7 +498,7 @@ layer).
   (agent/monitoring/); NeMo Relay 1.0.0:
   https://github.com/NVIDIA/NeMo-Relay/tree/1.0.0 — checked 2026-12-25
 - Pi extension: https://github.com/mprokopov/pi-otel-telemetry
-- OpenCode plugin: https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.0.1/README.md
+- OpenCode plugin: https://github.com/DEVtheOPS/opencode-plugin-otel/blob/v2.1.0/README.md
   (v2.0.1 — checked 2026-10-19)
 - Kilo CLI: https://kilo.ai/docs/code-with-ai/platforms/cli
 - OpenHands metrics: https://docs.openhands.dev/sdk/guides/metrics
