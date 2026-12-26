@@ -42,7 +42,7 @@ Each entry carries a sourcing marker:
 | **Claude Code** | 8 counters | Docs | monitoring docs (checked 2026-10-19) |
 | **openai-v2 / util-genai** | histograms | Source + Docs | GenAI semconv spec |
 | **Strands** | counters + histograms | Source | TS SDK diverges from Python |
-| **Cline** | 30+ instruments | Source (legacy branch) | `main` emits logs instead |
+| **Cline** | 30+ instruments | Source (legacy branch) | v4.1.30 records a subset; tokens are logs |
 | **Cursor** | 3 delta sums | Docs | resource attrs, not datapoint attrs |
 | **Hermes** | 16 gauges | Source | gateway health only |
 | **Pi** | counters + histograms | Source | extension, no model label |
@@ -211,14 +211,18 @@ recorded with no attributes; tool metrics carry `gen_ai.tool.name`.
 
 ## Cline
 
-Verified from source (clone HEAD `e7ed291` on `main`, plus the
-`legacy-extension` branch). **On `main` the classic metric-recording methods
-no longer exist**: only `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
+Call sites checked from source at tag `v4.1.30` (checked 2026-12-25) and on the
+`legacy-extension` branch (commit `776137024`). **At v4.1.30 the classic
+metric-recording methods no longer exist**: in the extension's telemetry
+service only `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
 `cline.grpc.response.size_bytes`, and `cline.migration.*` have live metric
-call sites. The turns/tokens/cost/cache/tools/api/workspace metrics are still
-defined in the `METRICS` const but have no recording call site on `main` —
-those signals now flow as OTel log events from the SDK core. Full attribute
-sets exist on the `legacy-extension` branch.
+call sites, and the SDK core adds `cline.compaction.cancelled.total`. The
+turns/tokens/cost/cache/tools/api/workspace metrics are still defined in the
+`METRICS` const but have no recording call site; token usage flows as OTel log
+events from the SDK core (see [docs/harnesses.md](harnesses.md#cline)). Full
+attribute sets exist on the `legacy-extension` branch. The attribute lists
+below date from the 2026-08-21 review and were not re-verified, except for the
+new compaction row. In the table, "main only" and "both" include v4.1.30.
 
 **Standard attributes merged into every metric** (`getStandardAttributes`):
 `extension_version`, `platform`, `platform_version`, `cline_type`, `os_type`,
@@ -253,6 +257,7 @@ sets exist on the `legacy-extension` branch.
 | `cline.workspace.active_roots` | gauge | `is_multi_root` | legacy only |
 | `cline.cache.write/read.tokens.per_event` | histogram | `ulid`, `provider`, `model` | legacy only |
 | `cline.migration.*` (10 metrics) | counter/histogram/gauge | `migration_type`="legacy_task_to_sdk_session", `outcome`, `reason` | main only |
+| `cline.compaction.cancelled.total` | counter | `mode`, `strategy` | main only |
 
 ## Cursor
 
@@ -406,7 +411,7 @@ layer).
   2026-10-19).
 - **Cline**: the npm/GitHub README catalog implies the turns/tokens/cost/
   cache/tools/api/workspace metrics record on `main`; the source deletes
-  those call sites and emits the data as log events instead.
+  those call sites (v4.1.30, checked 2026-12-25).
 
 ## Sources
 
@@ -425,7 +430,9 @@ layer).
 - GenAI semconv metrics: https://github.com/open-telemetry/semantic-conventions-genai
 - Strands metrics: https://strandsagents.com/docs/user-guide/observability-evaluation/metrics/
   and https://github.com/strands-agents/sdk-python (strands-py/src/strands/telemetry/)
-- Cline telemetry source: https://github.com/cline/cline/blob/main/src/services/telemetry
+- Cline telemetry source, v4.1.30:
+  https://github.com/cline/cline/tree/v4.1.30/sdk/packages/core/src/services/telemetry
+  and https://github.com/cline/cline/tree/v4.1.30/apps/vscode/src/services/telemetry
 - Cursor OTel Wire Reference: https://cursor.com/docs/enterprise/opentelemetry-export/wire
   (resource attributes — checked 2026-10-19)
 - Hermes Agent: https://github.com/NousResearch/hermes-agent (agent/monitoring/)

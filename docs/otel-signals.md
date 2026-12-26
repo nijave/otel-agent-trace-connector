@@ -39,7 +39,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **OpenCode** | native since v1.4.5 (2026-04-15) | native (Effect logs) | none native (plugins only) | traces |
 | **Pi** | via extension only (no built-in exporter) | via extension only — one of six surveyed | via extension only | traces (`@amaster.ai/pi-telemetry` only) |
 | **OpenHands** | native (via Laminar SDK) | none | none exported (in-process only) | traces |
-| **Cline** | none ("distributed tracing not yet implemented") | native | native, degraded on `main` (see below) | not supported |
+| **Cline** | none ("distributed tracing not yet implemented") | native | native, reduced set (see below) | not supported |
 | **Kilo** | native (token content stripped) | native | none | not supported |
 | **Hermes** | native, gateway-health scope only | native, same scope limit | native, same scope limit (16 gauges) | not supported |
 | **Strands Agents SDK** | native | none | native | traces (GenAI edge) |
@@ -165,10 +165,14 @@ native and already catalogued in
 
 ## Cline and Hermes (unchanged, restated for completeness)
 
-- **Cline**: metrics are native but degraded on the `main` branch — the
-  classic turns/tokens/cost/cache/tools/api/workspace instruments have no
-  recording call site there and now flow as OTel log events instead; the
-  full instrument set survives only on the `legacy-extension` branch. See
+- **Cline**: metrics are native but reduced at v4.1.30 — the classic
+  turns/tokens/cost/cache/tools/api/workspace instruments have no recording
+  call site; token usage flows as OTel log events instead, and the full
+  instrument set survives only on the `legacy-extension` branch. A traces
+  exporter option exists, but no Cline code starts a span. The
+  `CLINE_OTEL_*` env vars do not configure the SDK core that emits token usage
+  (source review, checked 2026-12-25). See
+  [docs/harnesses.md](harnesses.md#cline) and
   [docs/metrics.md](metrics.md#cline).
 - **Hermes**: all three signals are native, but scoped entirely to gateway
   health/diagnostics (`hermes.gateway_health`, `hermes.gateway_diagnostic`,

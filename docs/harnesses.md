@@ -31,7 +31,7 @@ Claude Code, whose native logs signal falls outside this file's scope.
 | --- | --- | --- | --- | --- | --- |
 | **Claude Code** | native traces (beta) + native logs (see [docs/otel-signals.md](otel-signals.md)) | yes (`gen_ai.usage.*`) | no repo identity; not the focus here | yes (native) | yes (traces edge) |
 | **Codex** | structured logs; native traces opt-in (`otel.trace_exporter`, 0.163.0) | provider-dependent (`response.completed` relays what the provider returns) | conversation ID, no repo path | yes (native) | yes (logs edge and traces edge) |
-| **Cline** | metrics + logs (no traces) | yes (log events) | partial, **hashed** | yes (native) | no |
+| **Cline** | metrics + logs (no spans) | yes (log events; not through `CLINE_OTEL_*`, see below) | no (VCS type only) | yes (native) | no |
 | **Pi** | traces (via extensions) | yes | **yes, real `cwd` path** | via extensions | yes (traces edge, `@amaster.ai/pi-telemetry`) |
 | **Kilo** | traces + logs | thin (removed from AI SDK spans) | no (SQLite only) | no | no |
 | **Cursor** | metrics + logs (native, Enterprise beta) | yes (native) | no (hooks only) | yes (native) | yes (logs edge) |
@@ -49,40 +49,68 @@ The `## OTel metrics` section below covers the metrics dimension.
 
 ## Cline
 
-Native, opt-in OpenTelemetry. **Metrics and logs only — no distributed traces**
-(the docs list `Distributed tracing (not yet implemented)`).
+Native, opt-in OpenTelemetry. **Metrics and logs, no distributed traces.**
+Source and docs review of VS Code extension v4.1.30, CLI 3.0.77, and SDK
+0.2.3 (checked 2026-12-25; no wire capture).
 
-- Configure via `CLINE_OTEL_*` env vars or the enterprise Remote Configuration
-  dashboard. Env overrides dashboard. Set the vars in the shell that launches
-  the editor (GUI launches do not inherit them).
-- Variables: `CLINE_OTEL_TELEMETRY_ENABLED`, `CLINE_OTEL_METRICS_EXPORTER` /
-  `CLINE_OTEL_LOGS_EXPORTER` (`otlp`/`console`), `CLINE_OTEL_EXPORTER_OTLP_PROTOCOL`
+- The docs list `Distributed tracing (not yet implemented)`. The source accepts
+  a traces exporter and registers a tracer provider
+  ([OpenTelemetryProvider.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/telemetry/OpenTelemetryProvider.ts)),
+  but no Cline code starts a span, and the model call sets
+  `telemetry: { isEnabled: false }`
+  ([ai-sdk.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/llms/src/providers/ai-sdk.ts)).
+- Configure with the enterprise Remote Configuration dashboard
+  ([docs](https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry)),
+  or with `CLINE_OTEL_*` env vars
+  ([docs](https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry_override)).
+  Set the vars in the shell that launches the editor (GUI launches do not
+  inherit them). The variables include `CLINE_OTEL_TELEMETRY_ENABLED` (`true`),
+  `CLINE_OTEL_METRICS_EXPORTER` / `CLINE_OTEL_LOGS_EXPORTER`
+  (`otlp`/`console`), `CLINE_OTEL_EXPORTER_OTLP_PROTOCOL`
   (`grpc`/`http/protobuf`/`http/json`), `CLINE_OTEL_EXPORTER_OTLP_ENDPOINT`,
   `CLINE_OTEL_EXPORTER_OTLP_HEADERS`, plus per-signal endpoints and batch tuning.
-- `service.name = cline` by default; settable via `OTEL_SERVICE_NAME` /
-  `OTEL_RESOURCE_ATTRIBUTES`.
-- Metrics: 30+ instruments under `cline.*` (`cline.turns.total`,
-  `cline.tokens.input/output.total`, `cline.cost.total`, `cline.cache.*`,
-  `cline.tool.calls.total`, `cline.errors.*`, `cline.hooks.*`,
-  `cline.ai_output.accepted/rejected.*`).
-- Logs: structured events namespaced `user.*`, `task.*`, `workspace.*`, `ui.*`,
-  `hooks.*`, `host.*`, `cline.test.*`.
+- **`CLINE_OTEL_*` does not reach all of Cline.** Only the VS Code extension's
+  own telemetry service reads these vars
+  ([otel-config.ts](https://github.com/cline/cline/blob/v4.1.30/apps/vscode/src/shared/services/config/otel-config.ts)).
+  The SDK core, which emits `task.tokens`, has a separate configuration: `OTEL_*`
+  values that the release builds can set at build time, replaced by Remote
+  Configuration when that sets OpenTelemetry
+  ([sdk-telemetry.ts](https://github.com/cline/cline/blob/v4.1.30/apps/vscode/src/sdk/sdk-telemetry.ts),
+  [telemetry-config.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/shared/src/services/telemetry-config.ts),
+  [integration.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/remote-config/integration.ts)).
+  The CLI does not read `CLINE_OTEL_*`. So, from source, an env-var collector
+  gets no token usage; not confirmed on the wire.
+- The SDK exporters use OTLP `http/json` only.
+- `service.name` is `cline`, or `cline-hub-daemon` for the shared hub daemon
+  ([daemon/telemetry.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/hub/daemon/telemetry.ts)).
+  The source builds the resource itself; we found no code that reads
+  `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES`.
+- Metrics: `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
+  `cline.grpc.response.size_bytes`, `cline.migration.*`, and
+  `cline.compaction.cancelled.total`. The turn, token, cost, cache, tool, and
+  API instruments are defined but not recorded (see
+  [docs/metrics.md](metrics.md#cline)).
+- Logs: the record body is the event name, such as `user.*`, `task.*`,
+  `workspace.*`, `ui.*`, `hooks.*`, or `host.*`.
 
-**Token usage — yes.** On log events:
-- `task.tokens`: `tokens_in`, `tokens_out`, `cached_tokens`, `cost`, `model`,
-  `provider`, `task_id`.
-- `task.conversation_turn`: `tokens_in`/`tokens_out` plus `role`, `provider`,
-  `model`, `source`, `mode`.
-- `task.completed`: `tokens_total`, `model`, `provider`, `task_id`, `duration_ms`.
+**Token usage — yes,** on log events. The attribute names below come from
+source
+([core-events.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/telemetry/core-events.ts),
+[agent-events.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/agent-events.ts)); the
+[official events reference](https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry-events)
+lists different names (`tokens_in`, `cached_tokens`, `cost`, `tokens_total`).
+- `task.tokens` (primary agent usage only): `ulid`, `tokensIn` (uncached),
+  `tokensOut` (without reasoning), `cacheWriteTokens`, `cacheReadTokens`,
+  `provider`, `model`; `totalCost` and `reasoningTokenCount` can be absent.
+- `task.conversation_turn` and `task.completed` carry no token counts.
 
-**Project/repo identity — partial and anonymized.** `workspace.*` events exist
-(`workspace.initialized` with `root_count`, `vcs_types`, `has_git`,
-`has_mercurial`; `workspace.vcs_detected` with `vcs_type`, `root_path_hash`;
-`workspace.path_resolved`), but file paths and branch names are **hashed** to
-preserve privacy. You get VCS type and a hashed root path, not the repo name,
-directory path, or remote URL. To get a usable repo dimension you must inject it
-yourself via `OTEL_RESOURCE_ATTRIBUTES` (e.g. `project=<name>`), which then
-rides every log record and metric.
+**Project/repo identity — none found.** `workspace.initialized` carries
+`root_count`, `vcs_types`, `is_multi_root`, `has_git`, and `has_mercurial`
+([core-events.ts](https://github.com/cline/cline/blob/v4.1.30/sdk/packages/core/src/services/telemetry/core-events.ts)).
+The docs also list `workspace.vcs_detected` with a hashed root path, but we
+found no code that emits it at v4.1.30, and `workspace.path_resolved` has no
+production caller. You get the VCS type, not the repo name, directory path, or
+remote URL.
 
 ## Pi
 
@@ -341,12 +369,10 @@ noted.
   `success_count`/`error_count`; histograms `strands.event_loop.latency`,
   `strands.tool.duration`, `strands.event_loop.{input,output,cache_read,
   cache_write}.tokens`, `strands.model.time_to_first_token`.
-- **Cline** — 30+ `cline.*` instruments via remote config (Enterprise):
-  `cline.turns.*`, `cline.tokens.input/output.*`, `cline.cost.*`,
-  `cline.cache.*`, `cline.tool.calls.*`, `cline.errors.*`,
-  `cline.api.ttft.seconds`/`duration.seconds`/`throughput.tokens_per_second`,
-  `cline.hooks.*`, `cline.ai_output.accepted/rejected.*`,
-  `cline.grpc.response.size_bytes`, gauge `cline.workspace.active_roots`.
+- **Cline** — `cline.errors.*`, `cline.hooks.*`, `cline.ai_output.*`,
+  `cline.grpc.response.size_bytes`, `cline.migration.*`, and
+  `cline.compaction.cancelled.total` (v4.1.30 source, checked 2026-12-25; see
+  [docs/metrics.md](metrics.md#cline)).
 - **Cursor** — Enterprise beta, server-side: `cursor.token.usage` (by
   `cursor.token.type`), `cursor.tool.calls` (by `cursor.tool.kind`),
   `cursor.cost.usage`. Delta temporality. Metrics + logs only, no traces.
@@ -468,7 +494,10 @@ candidate.
 
 - Cline OpenTelemetry: https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry
 - Cline OTel events reference: https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry-events
-- Cline source (telemetry): https://github.com/cline/cline/blob/main/src/services/telemetry
+- Cline OTel environment variables: https://docs.cline.bot/enterprise-solutions/monitoring/opentelemetry_override
+- Cline source (telemetry), v4.1.30:
+  https://github.com/cline/cline/tree/v4.1.30/sdk/packages/core/src/services/telemetry
+  and https://github.com/cline/cline/tree/v4.1.30/apps/vscode/src/services/telemetry
 - Pi extensions: `pi-otel-telemetry`, `@the-agency/pi-observability`,
   `pi-otel` (NikiforovAll), `maxmalkin/pi-OTEL`, `devkade/pi-opentelemetry`
   (pi.dev / npm); supported exporter:
