@@ -436,7 +436,6 @@ is the alternative fix; the pipeline covers clients you do not control.)
 - 2026-12-25 review: [changelog at v2.1.358](https://github.com/anthropics/claude-code/blob/v2.1.358/CHANGELOG.md);
   the [monitoring docs](https://code.claude.com/docs/en/monitoring-usage)
   (fetched 2026-12-25, unversioned). The CLI source is not published.
-
 - Claude Code monitoring docs: https://code.claude.com/docs/en/monitoring-usage (traces, logs, metrics, span attributes; checked 2026-10-19)
 - Claude Code Agent SDK observability docs: https://code.claude.com/docs/en/agent-sdk/observability (reachable 2026-10-19; content last verified 2026-08-29)
 - [docs/otel-signals.md](../otel-signals.md) — repo-internal signal-support research, refreshed 2026-08-29
