@@ -56,7 +56,9 @@ Verified from source (repo clone commit `4f39251`): `codex-rs/otel` crate plus
 core call sites. Session metrics carry a fixed tag set appended to every
 datapoint; global-client metrics carry none. Re-verified against the
 `rust-v0.163.0` tag (commit `83086188`, checked 2026-10-19; see
-[docs/harnesses/codex.md](harnesses/codex.md)).
+[docs/harnesses/codex.md](harnesses/codex.md)). Checked again against the
+source at `rust-v0.180.0` (commit `cc8ab2ea`, 2026-12-25): the instruments in
+the table are still defined. Not every tag set was re-read.
 
 The default `otel.metrics_exporter` is `statsig`, which sends to OpenAI and
 follows `[analytics] enabled`. Since Codex 0.163.0
@@ -64,8 +66,8 @@ follows `[analytics] enabled`. Since Codex 0.163.0
 OTLP metrics exporter works even with analytics turned off: set
 `otel.metrics_exporter` to an `otlp-http` or `otlp-grpc` exporter in
 `~/.codex/config.toml`, or to `"none"` to turn it off. The published
-advanced-config docs still say disabling analytics also disables custom OTLP
-metrics exporters; the source is authoritative (checked 2026-10-19).
+[advanced-config docs](https://developers.openai.com/codex/config-advanced)
+say the same (checked 2026-12-25).
 
 **Session tags** (appended to every session metric): `auth_mode` (optional),
 `session_source`, `originator`, `service_name` (optional), `model`,
@@ -74,10 +76,10 @@ metrics exporters; the source is authoritative (checked 2026-10-19).
 
 | Metric | Type | Attributes (beyond session tags) |
 | --- | --- | --- |
-| `codex.thread.started` | Counter | `is_git` |
+| `codex.thread.started` | Counter | `is_git`, `is_worktree` |
 | `codex.conversation.turn.count` | Counter | none explicit |
 | `codex.turn.network_proxy` | Counter | `active`, `tmp_mem_enabled` |
-| `codex.tool.call` | Counter | `tool`, `success`, `sandbox`, `sandbox_policy`; MCP tools add `mcp_server`, `mcp_server_origin` |
+| `codex.tool.call` | Counter | `tool`, `success`, `sandbox`, `sandbox_policy`; MCP tools add `mcp_server`, `mcp_server_origin`; `product_sku` when set |
 | `codex.tool.unified_exec` | Counter | `tty` |
 | `codex.websocket.request` | Counter | `success` |
 | `codex.websocket.event` | Counter | `kind` (WS message type, e.g. `response.completed`, or `parse_error`/`unknown`), `success` |
@@ -94,9 +96,18 @@ metrics exporters; the source is authoritative (checked 2026-10-19).
 | `codex.mcp.tools.fetch_uncached.duration_ms` | Histogram | `trigger` = initial/explicit (only when `is_codex_apps_mcp_server`), else none; no session tags |
 | `codex.startup_prewarm.duration_ms` | Histogram | `status` = cancelled/ready/failed or unavailable status |
 | `codex.remote_models.load_cache.duration_ms` | Histogram | none; no session tags |
-| `codex.shell_snapshot.duration_ms` | Histogram | `success` |
+| `codex.shell_snapshot.duration_ms` | Histogram | `version`, `success` |
 | `codex.session_started` | Counter | **Not enumerated** — README example only, no production call site |
 | `codex.request_latency` | Histogram | **Not enumerated** — README example only, no production call site |
+
+New instrument families in
+[`otel/src/metrics/names.rs`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/otel/src/metrics/names.rs)
+that were not there at 0.163.0 include these, not enumerated in the table:
+`codex.exec_command.*`, `codex.websocket.connect` (and `.duration_ms`),
+`codex.multi_agent.spawned`, `codex.turn.pre_sampling.duration_ms`,
+`codex.turn.critical_path.*`, `codex.responses.reasoning_replay`,
+`codex.responses.reasoning_items_removed`, and
+`codex.additional_context` (and `.value_bytes`).
 
 The Last9 Codex doc's attribute keys are stale against this source revision:
 it says `type` for token usage where source uses `token_type`, `mode` for
@@ -415,7 +426,8 @@ layer).
   behavior re-verified at `rust-v0.163.0` (commit `83086188`) with
   openai/codex#52278 and the
   [0.163.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.163.0)
-  — checked 2026-10-19
+  — checked 2026-10-19; instrument names re-checked at `rust-v0.180.0`
+  (commit `cc8ab2ea`) — checked 2026-12-25
 - Claude Code monitoring: https://code.claude.com/docs/en/monitoring-usage
   (eight-counter catalog — checked 2026-10-19)
 - openai-v2 instrumentation:
