@@ -188,12 +188,12 @@ output (the raw pipelines preserve it):
   read only by the programmatic env factory, which the extension does not
   call — `@amaster.ai/pi-telemetry` 0.1.28 and 0.1.49 `dist/otel.js`,
   `dist/extension.js`, checked 2026-12-25)
-- `coding_agent.source.event` (original native span name for turns and
-  tools; the constant `llm-generation` for generation spans, so the lane and
-  index suffix drops). With `includePayloads` enabled (off by default), the
-  extension appends an argument summary to a raw tool span name, for example
-  `bash [<command>]`, and this key then carries that text (source review of
-  0.1.28 and 0.1.49 `toolObservationName`; not captured)
+- `coding_agent.source.event` (the constant `chat-turn` for turns and
+  `llm-generation` for generation spans, so the lane and index suffix drops;
+  `toolName` for tools, never the raw span name: with `includePayloads` on
+  (off by default), the extension appends an argument summary to it, for
+  example `bash [<command>]` — source review of 0.1.28 and 0.1.49
+  `toolObservationName`; not captured)
 
 Because the canonical attribute map is rebuilt rather than filtered, no raw
 key survives on a kept span — Langfuse observation baggage (`langfuse.*`),
