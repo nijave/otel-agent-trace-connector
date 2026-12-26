@@ -14,9 +14,9 @@ Pi's own repository does ship a `@earendil-works/pi-telemetry` package
 (since 0.84.0), but it is a vendor-neutral span contract with "no exporter,
 global current-span state, or dependency on a telemetry backend"; nothing
 reaches an OTLP endpoint without an extension
-([packages/telemetry/README.md at v1.3.0](https://github.com/earendil-works/pi/blob/v1.3.0/packages/telemetry/README.md),
-[coding-agent CHANGELOG 0.84.0](https://github.com/earendil-works/pi/blob/v1.3.0/packages/coding-agent/CHANGELOG.md),
-checked 2026-10-19).
+([packages/telemetry/README.md at v1.12.0](https://github.com/earendil-works/pi/blob/v1.12.0/packages/telemetry/README.md),
+checked 2026-12-25; introduced in
+[coding-agent CHANGELOG 0.84.0](https://github.com/earendil-works/pi/blob/v1.3.0/packages/coding-agent/CHANGELOG.md)).
 
 ## Signal support
 
@@ -26,11 +26,12 @@ checked 2026-10-19).
 | Logs | via extension (`pi-otel` only, of extensions surveyed) | not consumed |
 | Metrics | via extension (`pi-otel-telemetry`, `pi-otel`, `maxmalkin/pi-OTEL`, `devkade/pi-opentelemetry`) | not applicable |
 
-Last verified: 2026-11-08 (subagent lineage rows against the
-`@amaster.ai/pi-telemetry` 0.1.31 package source); all other rows 2026-10-19
-(extension package metadata and source, plus live captures of
-`@amaster.ai/pi-telemetry` 0.1.9 under pi 0.84.2 and 0.1.28 under pi 1.3.0
-for this file's attribute matrix). See Sources below.
+Last verified: 2026-12-25, a source and package-metadata review only, with no
+wire capture: `@amaster.ai/pi-telemetry` 0.1.49 (latest) against this file's
+attribute matrix, and the latest releases of Pi (1.12.0) and the surveyed
+extensions. The newest live captures are still `@amaster.ai/pi-telemetry`
+0.1.9 under pi 0.84.2 and 0.1.28 under pi 1.3.0 (2026-10-19); the e2e stack
+pins 0.1.28. See Sources below.
 
 ## Traces
 
@@ -45,7 +46,16 @@ Turn spans arrive as `chat-turn`, generations as `llm-generation …`, and
 tools as spans named after the bare tool with the identity in attributes.
 Release 0.1.28 also emits `llm-stream` spans (model output content) and moved
 token accounting into one serialized `usage` object; both wires are covered
-below. Sibling extensions also provide traces — `pi-otel-telemetry`,
+below. The 0.1.49 source still writes every raw key the matrix maps, under
+the same scope name. Besides the turn, generation, tool, and `llm-stream`
+spans, it can emit `chat-input`, `chat-steer…`, `chat-followup…`,
+`subagent …`, and (absent in 0.1.31, present by 0.1.45) auxiliary model-call
+spans named `Compaction [#n]`, `Branch Summary [#n]`, or
+`Tool LLM Usage [#n]`. None of these is a canonical span type, so all drop.
+**Coverage caveat:** tokens and cost of compaction, branch-summary, and
+tool-internal model calls therefore never reach canonical output (0.1.49
+source review; not observed on the wire). Sibling extensions also provide
+traces — `pi-otel-telemetry`,
 `@the-agency/pi-observability`, `pi-otel` (NikiforovAll), `maxmalkin/pi-OTEL`,
 `devkade/pi-opentelemetry` — each with its own span shape; see
 [docs/otel-signals.md](../otel-signals.md#pi) for the full roster. None of
@@ -103,7 +113,7 @@ only in one serialized object, provider only inside the model id).
 | `stopReason` | `gen_ai.response.finish_reasons` | mapped (single-element slice, when non-empty) |
 | `responseId` | `gen_ai.response.id` | mapped (when non-empty) |
 | `langfuse.observation.completion_start_time` | `gen_ai.response.time_to_first_chunk` | mapped (0.1.28; ISO-8601 timestamp of the first streamed token minus the span start, in seconds as a double; absent when the extension observed no first token, when the value does not parse as RFC 3339, or when it precedes the span start) |
-| `usage` → `cost` → `total` | `coding_agent.usage.cost` | mapped (USD double, 0.1.28 serialized object; absent when the object has no numeric `cost.total`; the extension prices from its own model table, so the value is an estimate) |
+| `usage` → `cost` → `total` | `coding_agent.usage.cost` | mapped (USD double, 0.1.28 serialized object; absent when the object has no numeric `cost.total`; the value is an estimate from Pi's model pricing, and a model without pricing can report `0` with `costSource` = `unknown`, which maps as `0` — source review of 0.1.28 and 0.1.49) |
 | `usage.cost.total` | `coding_agent.usage.cost` | mapped (0.1.9 flat key, fallback only when the serialized object carries no `cost.total`) |
 | `usage` → `cost` → `input`/`output`/`cacheRead`/`cacheWrite`, `usage` → `cacheWrite1h` | — | dropped (per-component cost breakdown and the 1h cache-write counter have no canonical counterpart) |
 | `reasoning`, `cacheWrite1h` (standalone attributes) | — | dropped (0.1.28 duplicates the same numbers inside the `usage` object, which is the source the edge reads) |
@@ -172,13 +182,18 @@ output (the raw pipelines preserve it):
 - `coding_agent.client.name` = `pi`
 - `coding_agent.client.version` (from the resource's `service.version` when
   present — both pinned captures' resources carry none, so no span from them
-  has this key; 0.1.28 sets it only from the operator's
-  `TELEMETRY_SERVICE_VERSION` or `OTEL_RESOURCE_ATTRIBUTES`, so it is not
-  Pi's own version — `@amaster.ai/pi-telemetry@0.1.28` `dist/otel.js`,
-  `dist/langfuse/exporters.js`, checked 2026-10-19)
+  has this key; the extension sets it only from the operator's
+  `pi-telemetry.serviceVersion` setting, so it is not Pi's own version. The
+  `TELEMETRY_SERVICE_VERSION` and `OTEL_RESOURCE_ATTRIBUTES` variables are
+  read only by the programmatic env factory, which the extension does not
+  call — `@amaster.ai/pi-telemetry` 0.1.28 and 0.1.49 `dist/otel.js`,
+  `dist/extension.js`, checked 2026-12-25)
 - `coding_agent.source.event` (original native span name for turns and
   tools; the constant `llm-generation` for generation spans, so the lane and
-  index suffix drops)
+  index suffix drops). With `includePayloads` enabled (off by default), the
+  extension appends an argument summary to a raw tool span name, for example
+  `bash [<command>]`, and this key then carries that text (source review of
+  0.1.28 and 0.1.49 `toolObservationName`; not captured)
 
 Because the canonical attribute map is rebuilt rather than filtered, no raw
 key survives on a kept span — Langfuse observation baggage (`langfuse.*`),
@@ -190,12 +205,12 @@ drop without a denylist entry naming them.
 | Canonical key | Status |
 |---|---|
 | `gen_ai.request.max_tokens` / `gen_ai.request.stream` | not provided (0.1.28 carries `max_tokens` only inside Langfuse model-parameter bags, which the edge does not parse) |
-| `gen_ai.response.model` | not provided |
+| `gen_ai.response.model` | not provided (no separate raw key; `model` carries `<provider>/<responseModel>` when the provider reports a response model, and a response model that differs from `requestedModel` also leaves the derived provider unset) |
 | `server.address` / `server.port` | not provided |
 | `coding_agent.request.attempt` | not provided |
 | `gen_ai.agent.version` | not provided |
 | `exception.*` | not provided |
-| `gen_ai.agent.id` / `coding_agent.agent.parent_id` on the `invoke_agent` root and on main-agent spans | not provided (mapped on a subagent's `chat` and `execute_tool` spans instead — the wire states the subagent's `childSessionId`/`parentSessionId` only there; a subagent's own turn exports as a `subagent …` span, which is not a canonical shape and drops) |
+| `gen_ai.agent.id` / `coding_agent.agent.parent_id` on the `invoke_agent` root and on main-agent spans | not provided (mapped on a subagent's `chat` and `execute_tool` spans instead — the wire states the subagent's `childSessionId`/`parentSessionId` only there; a subagent's own turn exports as a `subagent …` span, which is not a canonical shape and drops, so a subagent's `chat`/`execute_tool` spans can keep a parent ID absent from canonical output when their batch has no `invoke_agent` root) |
 
 ## Logs
 
@@ -214,8 +229,8 @@ exporter and trace SDK, with no logs or metrics SDK (`package.json`, checked
 `maxmalkin/pi-OTEL`, and `devkade/pi-opentelemetry` have no logs signal
 either (none depends on an OTLP logs exporter). A bonus find outside this
 survey, `senad-d/ObservMe`, emits OTLP logs alongside traces and metrics
-(it depends on the OTLP logs, metrics, and trace exporters at
-[39c2b1f](https://github.com/senad-d/ObservMe/blob/39c2b1f71faef63b11909f5b0385b97d16cee6e1/package.json));
+(npm `@senad-d/observme` 0.1.9 depends on the OTLP logs, metrics, and trace
+exporters; checked 2026-12-25);
 it and `pi-otel` are the two extensions found covering all three signals.
 No one has researched ObservMe for token usage or repo identity.
 Source: https://nikiforovall.blog/pi-otel/configuration.
@@ -291,13 +306,21 @@ metrics at all.
 ## Sources
 
 Extension versions are the latest npm releases (or repository `HEAD` for
-the two not published under the surveyed name), all checked 2026-10-19.
+the two not published under the surveyed name). Each entry gives its check
+date; on 2026-12-25 the sibling extensions had no newer npm release or
+repository `HEAD`.
 
-- https://github.com/earendil-works/pi/blob/v1.3.0/packages/telemetry/README.md
+- https://github.com/earendil-works/pi/blob/v1.12.0/packages/telemetry/README.md
   — Pi's vendor-neutral telemetry contract package, no exporter; pi
-  (`@earendil-works/pi-coding-agent`) 1.3.0 is the latest release
-  (2026-10-15). The pre-rename `@mariozechner/pi-coding-agent` is deprecated
-  in favor of it (checked 2026-10-19)
+  (`@earendil-works/pi-coding-agent`) 1.12.0 is the latest release
+  (2026-12-25) and depends on no OTel package (checked 2026-12-25). The
+  pre-rename `@mariozechner/pi-coding-agent` is deprecated in favor of it
+  (checked 2026-10-19)
+- https://www.npmjs.com/package/@amaster.ai/pi-telemetry/v/0.1.49 — latest
+  release (2026-12-25), package source reviewed 2026-12-25:
+  `dist/extension.js`, `dist/otel.js`, `dist/otel/exporters.js`,
+  `dist/langfuse/metadata.js`. Depends on the OTLP/HTTP and OTLP/proto trace
+  exporters and no logs or metrics SDK
 - https://www.npmjs.com/package/@amaster.ai/pi-telemetry/v/0.1.28 — the
   connector's traces source extension (published 2026-10-16); its
   `package.json` depends on no OTel logs or metrics SDK, and `dist/otel.js`
@@ -332,9 +355,10 @@ the two not published under the surveyed name), all checked 2026-10-19.
   `src/metrics/collector.ts` / `src/metrics/provider.ts` define the metrics
   instruments; npm `@devkade/pi-opentelemetry@0.1.3` (2026-02-20) (checked
   2026-10-19)
-- https://github.com/senad-d/ObservMe/blob/39c2b1f71faef63b11909f5b0385b97d16cee6e1/package.json
-  — bonus find covering all three signals; not yet researched for token
-  usage or repo identity (checked 2026-10-19)
+- https://www.npmjs.com/package/@senad-d/observme/v/0.1.9 — bonus find
+  covering all three signals; not yet researched for token usage or repo
+  identity. Its GitHub repository `senad-d/ObservMe` no longer resolves
+  (checked 2026-12-25)
 - [docs/otel-signals.md](../otel-signals.md) — the full per-extension
   traces/logs/metrics survey this file draws on (refreshed 2026-08-29)
 - [docs/metrics.md](../metrics.md) — Pi instrument catalog (refreshed
