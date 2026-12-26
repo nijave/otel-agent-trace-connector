@@ -47,6 +47,14 @@ func TestPiConformance(t *testing.T) {
 				{RawKey: "langfuse.observation.completion_start_time", CanonicalKey: "gen_ai.response.time_to_first_chunk", Kind: canonical.Presence},
 			},
 		},
+		{
+			name: "pi-telemetry-compaction",
+			path: "testdata/pi-compaction-traces.json",
+			signals: []canonical.Signal{
+				{RawKey: "usage", RawField: "input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "usage", RawField: "output", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
+			},
+		},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			canonical.Conformance(t, canonical.Edge{
