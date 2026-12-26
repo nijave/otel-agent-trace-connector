@@ -294,10 +294,10 @@ func TestFailureStatusPassesThrough(t *testing.T) {
 	require.Equal(t, 2, out.Len())
 	root := findSpan(t, out, "invoke_agent codex")
 	require.Equal(t, ptrace.StatusCodeError, root.Status().Code())
-	require.Equal(t, "turn failed", root.Status().Message())
+	require.Empty(t, root.Status().Message())
 	chat := findSpan(t, out, "chat gpt-5.6-luna")
 	require.Equal(t, ptrace.StatusCodeError, chat.Status().Code())
-	require.Equal(t, "provider error", chat.Status().Message())
+	require.Empty(t, chat.Status().Message())
 }
 
 // TestResponseSpanBecomesChat pins the chat mapping: classification is by
@@ -500,7 +500,8 @@ func TestMCPToolCallBecomesExecuteTool(t *testing.T) {
 	require.Equal(t, "mcp", attrString(t, tool, "gen_ai.tool.type"))
 	require.Equal(t, "mcp.example.test", attrString(t, tool, "server.address"))
 	require.Equal(t, int64(443), attrInt(t, tool, "server.port"))
-	require.Equal(t, ptrace.StatusCodeError, tool.Status().Code(), "status passes through")
+	require.Equal(t, ptrace.StatusCodeError, tool.Status().Code(), "status code passes through")
+	require.Empty(t, tool.Status().Message())
 	_, hasServer := tool.Attributes().Get("mcp.server.name")
 	require.False(t, hasServer)
 	_, hasRPC := tool.Attributes().Get("rpc.method")

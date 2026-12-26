@@ -1226,8 +1226,10 @@ func TestPiTraceNormalizerMapsCost(t *testing.T) {
 		name  string
 		usage string
 		flat  map[string]string
-		want  float64
-		found bool
+		// source is the span's costSource attribute, empty when absent.
+		source string
+		want   float64
+		found  bool
 	}{
 		{name: "blob cost.total", usage: `{"input":4,"cost":{"input":0.0000004,"total":0.000181775}}`, want: 0.000181775, found: true},
 		{name: "blob string total", usage: `{"input":4,"cost":{"total":"0.0001"}}`, want: 0.0001, found: true},
@@ -1236,6 +1238,8 @@ func TestPiTraceNormalizerMapsCost(t *testing.T) {
 		{name: "blob wins over flat", usage: `{"cost":{"total":0.5}}`, flat: map[string]string{"usage.cost.total": "0.25"}, want: 0.5, found: true},
 		{name: "malformed total", usage: `{"cost":{"total":"abc"}}`, found: false},
 		{name: "no cost anywhere", usage: `{"input":4}`, found: false},
+		{name: "unpriced model", usage: `{"input":4,"cost":{"total":0}}`, source: "unknown", found: false},
+		{name: "priced free request", usage: `{"input":4,"cost":{"total":0}}`, source: "model-pricing", want: 0, found: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1250,6 +1254,9 @@ func TestPiTraceNormalizerMapsCost(t *testing.T) {
 			for k, v := range tc.flat {
 				llm.Attributes().PutStr(k, v)
 			}
+			if tc.source != "" {
+				llm.Attributes().PutStr("costSource", tc.source)
+			}
 			sink := &traceSink{}
 			require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
 			chat := findSpan(t, sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans(), "chat glm-5.3-flash")
@@ -1261,6 +1268,65 @@ func TestPiTraceNormalizerMapsCost(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The fixture holds the compaction batches of pi-telemetry 0.1.28 (pi 1.3.0)
+// and 0.1.49 (pi 1.12.0), captured from the real extension against a mock model
+// server. Compaction runs outside a turn, so each span is a root of its own
+// trace, and the mock model is unpriced.
+func TestPiTraceNormalizerMapsCompactionCaptures(t *testing.T) {
+	spans := normalizeFixture(t, "testdata/pi-compaction-traces.json")
+	require.Equal(t, 2, spans.Len())
+	for i := 0; i < spans.Len(); i++ {
+		span := spans.At(i)
+		require.Equal(t, "chat", span.Name(), "the raw span name is never copied")
+		require.True(t, span.ParentSpanID().IsEmpty())
+		require.Equal(t, "chat", attrString(t, span, "gen_ai.operation.name"))
+		require.Equal(t, "compaction", attrString(t, span, "coding_agent.source.event"))
+		require.Equal(t, int64(207), attrInt(t, span, "gen_ai.usage.input_tokens"))
+		require.Equal(t, int64(27), attrInt(t, span, "gen_ai.usage.output_tokens"))
+		// Neither release states which model ran: 0.1.28 reports the session's
+		// configured model and 0.1.49 reports unknown/unknown.
+		for _, key := range []string{"gen_ai.request.model", "gen_ai.provider.name", "coding_agent.usage.cost"} {
+			_, ok := span.Attributes().Get(key)
+			require.False(t, ok, key)
+		}
+	}
+}
+
+// Synthetic spans following the extension's source: the capture above covers
+// only compaction.
+func TestPiTraceNormalizerMapsAuxiliaryModelCalls(t *testing.T) {
+	input := ptrace.NewTraces()
+	scope := input.ResourceSpans().AppendEmpty().ScopeSpans().AppendEmpty()
+	scope.Scope().SetName(scopePrefix)
+	turn := scope.Spans().AppendEmpty()
+	turn.SetName(turnSpanName)
+	turn.SetSpanID(pcommon.SpanID{1})
+	add := func(id byte, name, source, model, requested string) {
+		span := scope.Spans().AppendEmpty()
+		span.SetName(name)
+		span.SetSpanID(pcommon.SpanID{id})
+		span.SetParentSpanID(pcommon.SpanID{9})
+		span.Attributes().PutStr("llmGenerationId", "aux")
+		span.Attributes().PutStr("source", source)
+		span.Attributes().PutStr("model", model)
+		if requested != "" {
+			span.Attributes().PutStr("requestedModel", requested)
+		}
+	}
+	add(2, "Branch Summary [secret] [#2]", "branch_summary", "mock/mock-model", "mock-model")
+	// A tool's reported usage can repeat a traced subagent's generations.
+	add(3, "Tool LLM Usage [#3]", "tool", "unknown/unknown", "")
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	spans := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans()
+	require.Equal(t, 2, spans.Len())
+	chat := findSpan(t, spans, "chat mock-model")
+	require.Equal(t, pcommon.SpanID{1}, chat.ParentSpanID())
+	require.Equal(t, "branch_summary", attrString(t, chat, "coding_agent.source.event"))
+	require.Equal(t, "mock", attrString(t, chat, "gen_ai.provider.name"))
 }
 
 func TestPiKeptSpanEventsUseCanonicalPolicy(t *testing.T) {
@@ -1292,4 +1358,27 @@ func TestPiKeptSpanEventsUseCanonicalPolicy(t *testing.T) {
 	require.Equal(t, 2, turn.Events().Len(), "raw input is unchanged")
 	_, rawOutput := turn.Events().At(1).Attributes().Get("langfuse.observation.output")
 	require.True(t, rawOutput)
+}
+
+// TestPiFailedToolStatusCarriesNoToolOutput mirrors the shape
+// @amaster.ai/pi-telemetry 0.1.28 gives a failed tool with includePayloads off:
+// the result text becomes the span status message. The span is synthetic.
+func TestPiFailedToolStatusCarriesNoToolOutput(t *testing.T) {
+	input := ptrace.NewTraces()
+	scope := input.ResourceSpans().AppendEmpty().ScopeSpans().AppendEmpty()
+	scope.Scope().SetName(scopePrefix)
+	tool := scope.Spans().AppendEmpty()
+	tool.SetName("bash")
+	tool.Attributes().PutStr("toolName", "bash")
+	tool.Attributes().PutStr("error", "TOOL OUTPUT\n\nCommand exited with code 1")
+	tool.Status().SetCode(ptrace.StatusCodeError)
+	tool.Status().SetMessage("TOOL OUTPUT\n\nCommand exited with code 1")
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	span := findSpan(t, reassemble(sink), "execute_tool bash")
+	require.Equal(t, ptrace.StatusCodeError, span.Status().Code())
+	require.Empty(t, span.Status().Message())
+	_, hasError := span.Attributes().Get("error")
+	require.False(t, hasError)
 }

@@ -766,6 +766,10 @@ func TestGenAINormalizerStripsContentAttributesAndEvents(t *testing.T) {
 	exceptionEvent := span.Events().AppendEmpty()
 	exceptionEvent.SetName("exception")
 	exceptionEvent.Attributes().PutStr("exception.type", "TimeoutError")
+	exceptionEvent.Attributes().PutStr("exception.message", "SENSITIVE tool output")
+	exceptionEvent.Attributes().PutStr("exception.stacktrace", "SENSITIVE tool output")
+	span.Status().SetCode(ptrace.StatusCodeError)
+	span.Status().SetMessage("SENSITIVE tool output")
 
 	sink := &traceSink{}
 	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
@@ -781,6 +785,9 @@ func TestGenAINormalizerStripsContentAttributesAndEvents(t *testing.T) {
 	require.Equal(t, "TimeoutError",
 		fixtureAttrString(t, out.Events().At(1).Attributes(), "exception.type"),
 		"allowlisted event attributes survive")
+	require.Equal(t, 1, out.Events().At(1).Attributes().Len(), "exception message and stacktrace are stripped")
+	require.Equal(t, ptrace.StatusCodeError, out.Status().Code())
+	require.Empty(t, out.Status().Message())
 	// The input keeps its content: raw fidelity is the raw pipeline's job.
 	require.Equal(t, 10, input.ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0).Events().Len())
 }

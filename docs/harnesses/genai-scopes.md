@@ -44,6 +44,10 @@ service name (`copilot-chat` by default), so this edge does not claim it.
 
 ### Connector mapping
 
+On every scope in this file, the span status code passes through and the status
+message drops, as do the `exception.message` and `exception.stacktrace` event
+attributes: all three are free-form error text that can hold tool output.
+
 Status is one of **kept** (already canonical, passes through), **mapped**
 (remapped onto the canonical key), **dropped** (deliberately removed;
 recoverable only via a raw preservation pipeline branch), or **not provided**
@@ -201,7 +205,7 @@ pre-rename variants remap onto them, and no duplicate survives.
 | `gen_ai.server.request.duration` | chat | — | dropped (only when the model reports latency; absent in the pinned capture) |
 | `gen_ai.event.start_time` / `end_time` | all | same | kept (absent on `execute_structured_output` and `decision` spans) |
 | `gen_ai.response.finish_reasons` | chat | same | kept (since 1.70.0, a one-item array holding the Strands stop reason, e.g. `end_turn`; absent when the chat ends in an exception or cancellation, and in the pinned 1.61.1 capture) |
-| `error.type` | failed spans | — | dropped (since 1.70.0; the exception class name; span status survives) |
+| `error.type` | failed spans | — | dropped (since 1.70.0; the exception class name; the span status code survives) |
 | `gen_ai.request.model` | chat, invoke_agent | `gen_ai.request.model` | kept (absent when the model config names no model ID) |
 | `gen_ai.agent.name` | invoke_agent, execute_structured_output | `gen_ai.agent.name` | kept |
 | `gen_ai.agent.id` | execute_structured_output | `gen_ai.agent.id` | kept |

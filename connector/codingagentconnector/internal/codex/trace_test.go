@@ -310,7 +310,7 @@ func TestFailedCompletionYieldsChatSpanWithError(t *testing.T) {
 	require.Equal(t, 2, spans.Len()) // root + the failed call's chat span
 	chat := findSpan(t, spans, "chat gpt-test")
 	require.Equal(t, ptrace.StatusCodeError, chat.Status().Code())
-	require.Equal(t, "stream closed before response.completed", chat.Status().Message())
+	require.Empty(t, chat.Status().Message())
 	_, hasUsage := chat.Attributes().Get("gen_ai.usage.input_tokens")
 	require.False(t, hasUsage)
 }
@@ -337,7 +337,7 @@ func TestFailedCompletionAfterUsageLessCallKeepsBothSpans(t *testing.T) {
 	require.Equal(t, ptrace.StatusCodeUnset, spans.At(1).Status().Code())
 	require.Equal(t, "chat gpt-test", spans.At(2).Name())
 	require.Equal(t, ptrace.StatusCodeError, spans.At(2).Status().Code())
-	require.Equal(t, "provider error", spans.At(2).Status().Message())
+	require.Empty(t, spans.At(2).Status().Message())
 }
 
 // TestFailedCompletionIsNeverAFrameRecord pins the guard in isFrameCompletion:
@@ -361,7 +361,7 @@ func TestFailedCompletionIsNeverAFrameRecord(t *testing.T) {
 	require.Equal(t, 3, spans.Len()) // root + the failed record's span + the call's span
 	require.Equal(t, "chat", spans.At(1).Name())
 	require.Equal(t, ptrace.StatusCodeError, spans.At(1).Status().Code())
-	require.Equal(t, "frame failed", spans.At(1).Status().Message())
+	require.Empty(t, spans.At(1).Status().Message())
 	require.Equal(t, "chat gpt-test", spans.At(2).Name())
 	require.Equal(t, ptrace.StatusCodeUnset, spans.At(2).Status().Code())
 }

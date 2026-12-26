@@ -103,9 +103,7 @@ there, never here. Keys appear in declaration order:
 - `server.address`
 - `server.port`
 - `exception.type`
-- `exception.message`
 - `exception.escaped`
-- `exception.stacktrace`
 - `coding_agent.request.service_tier`
 - `coding_agent.request.attempt`
 - `coding_agent.usage.cost`
@@ -139,8 +137,12 @@ other edges map their native cache-write counters onto it directly.
 `gen_ai.agent.id` names the agent that produced a span, verbatim from the wire: Claude Code's `agent_id` (a subagent's id; the main agent omits it), Codex's `agent_name` on tool results (`/root` for the main agent, a subagent's path, nickname, or conversation id otherwise), OpenHands' `…metadata.subagent_type` on a delegate's root, and Pi's `childSessionId` on the spans a subagent process emits (the subagent's own session id — the same wire field that switches the raw span name to `llm-generation [subagent] …`; it equals that span's `gen_ai.conversation.id`, since a Pi subagent runs as its own session, and main-agent spans omit it). `coding_agent.agent.parent_id` names the agent that spawned it, where the wire says so: Claude Code's `parent_agent_id`, OpenHands' `…metadata.parent_session_id`, and Pi's `parentSessionId` (the spawning session's id, joinable to the parent's `gen_ai.conversation.id`). Both are absent on the main agent's spans and whenever the wire omits them; neither is identity, so `capture_identity` does not control them. The connector synthesizes no per-subagent spans: the two keys join a subagent's existing chat and tool spans to the agent that spawned it.
 
 
-Beyond the enumerated keys, any key under the `exception.` prefix may appear:
-exception details are standard OTel companions on error spans.
+`exception.message` and `exception.stacktrace` are not canonical: they are
+free-form error text that can carry tool output. The same rule covers span
+status messages on every edge: canonical spans keep the wire's status code, and
+carry a status message only when it is a constant the connector writes itself
+(`tool execution failed`, `model request errored`, and the two turn-timeout
+messages). Error text stays in the raw pipeline.
 
 That is the complete list. Everything else — vendor namespaces such as
 `github.copilot.*`, `ai.*`, `claude_code.*`, `lmnr.*`, `llm.usage.*`,

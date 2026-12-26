@@ -186,9 +186,9 @@ func appendChatSpans(spans ptrace.SpanSlice, traceID pcommon.TraceID, parentID p
 			// Wire units are integer milliseconds; canonical stores seconds.
 			span.Attributes().PutDouble("gen_ai.response.time_to_first_chunk", float64(ms)/1000)
 		}
-		if message := stringValue(event.attrs["error.message"]); message != "" {
+		// The message itself is free-form error text and stays off the span.
+		if stringValue(event.attrs["error.message"]) != "" {
 			span.Status().SetCode(ptrace.StatusCodeError)
-			span.Status().SetMessage(message)
 		}
 		completionIndex++
 	}
