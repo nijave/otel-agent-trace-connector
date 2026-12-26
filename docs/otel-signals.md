@@ -41,7 +41,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **OpenHands** | native (via Laminar SDK) | none | none exported (in-process only) | traces |
 | **Cline** | none ("distributed tracing not yet implemented") | native | native, reduced set (see below) | not supported |
 | **Kilo** | native (no token or model data; needs product telemetry on) | native | none | not supported |
-| **Hermes** | native, gateway-health scope only | native, same scope limit | native, same scope limit (16 gauges) | not supported |
+| **Hermes** | native, opt-in (gateway health; agent spans via bundled NeMo Relay) | native, opt-in (gateway diagnostics; Relay marks) | native, opt-in (20 health gauges; Relay metrics) | not supported |
 | **Strands Agents SDK** | native | none | native | traces (GenAI edge) |
 | **openai-v2 / util-genai** | native | opt-in content-capture log-event mode | native (GenAI-semconv histograms) | traces (GenAI edge) |
 | **Antigravity CLI (`agy`)** | via `Stop` hook only (no built-in exporter) | none | none | traces (GenAI edge, `antigravity.otel`) |
@@ -167,7 +167,7 @@ native and already catalogued in
 [docs/harnesses/genai-scopes.md](harnesses/genai-scopes.md) and
 [docs/metrics.md](metrics.md).
 
-## Cline and Hermes (unchanged, restated for completeness)
+## Cline and Hermes
 
 - **Cline**: metrics are native but reduced at v4.1.30 — the classic
   turns/tokens/cost/cache/tools/api/workspace instruments have no recording
@@ -178,10 +178,13 @@ native and already catalogued in
   (source review, checked 2026-12-25). See
   [docs/harnesses.md](harnesses.md#cline) and
   [docs/metrics.md](metrics.md#cline).
-- **Hermes**: all three signals are native, but scoped entirely to gateway
-  health/diagnostics (`hermes.gateway_health`, `hermes.gateway_diagnostic`,
-  `hermes.cron_execution`, gauges, and their logs) — none carry agent,
-  session, tool, or token data. See [docs/harnesses.md](harnesses.md#hermes).
+- **Hermes**: all three signals are native and opt-in, from two paths. Gateway
+  monitoring emits `hermes.gateway_health` and `hermes.cron_execution` spans,
+  gateway diagnostic logs, and gauges, with no agent, session, tool, or token
+  data. The bundled NeMo Relay library (Python 3.14 on supported platforms)
+  exports agent, model, and tool spans with token usage, plus its own logs and
+  metrics. A source and docs review of v1.1.1 on 2026-12-25, not a wire
+  capture. See [docs/harnesses.md](harnesses.md#hermes).
 
 ## Antigravity CLI (`agy`)
 
