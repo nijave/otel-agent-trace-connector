@@ -795,17 +795,19 @@ nests the actual `litellm.completion` span inside it and the wire would
 otherwise carry one call twice; a wrapper with no single inner LLM span in
 the batch stays a `chat` span of its own. The
 root maps `gen_ai.conversation.id` from
-`lmnr.association.properties.session_id`; `user_id` and conversation tags
-are vendor detail outside the vocabulary and stay in the raw pipeline.
+`lmnr.association.properties.session_id` and, when `capture_identity` is on,
+`coding_agent.user.id` from `user_id`; conversation tags are vendor detail
+outside the vocabulary and stay in the raw pipeline.
 
 The normalizer stays stateless like the OpenCode edge: mid-conversation
 exports can arrive before their `conversation` root ends, so such fragments
-get a synthetic root whose span ID derives from SHA-256 of the trace ID.
-Delegates run their own sessions, so they arrive as sibling traces sharing
-the conversation id rather than as descendants. The delegate metadata flag
-serves claiming only, and the remaining linkage detail (task id, subagent
-type, parent session id) stays in the raw pipeline; downstream consumers
-reconstruct delegation through the shared conversation id.
+get a synthetic root whose span ID derives from SHA-256 of the trace ID and the
+fragment's time bounds. Delegates run their own conversations, so they arrive
+as sibling traces rather than as descendants. The delegate metadata flag serves
+claiming only. The delegate's root maps the subagent type to `gen_ai.agent.id`
+and the spawning conversation to `coding_agent.agent.parent_id`, which is how
+downstream consumers reconstruct delegation; the task id and the severed
+parent's trace and span ids stay in the raw pipeline.
 
 ### Usage and content
 
