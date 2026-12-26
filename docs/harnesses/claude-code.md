@@ -32,7 +32,7 @@ Version numbers are entries in the
 | Version | Change | Effect on the connector |
 | --- | --- | --- |
 | 2.1.310 | `api_request` / `api_error` events carry `agent_id` and `parent_agent_id` for subagents ([monitoring docs](https://code.claude.com/docs/en/monitoring-usage#available-metrics-and-events)) | the logs edge maps `agent_id` but not `parent_agent_id` |
-| 2.1.331 | `claude_code.llm_request` spans add `gen_ai.usage.*`, `gen_ai.response.model`, and `gen_ai.operation.name`; native `gen_ai.usage.input_tokens` includes prompt-cache tokens | the edge overwrites native input tokens with the cache-exclusive `input_tokens`; `gen_ai.response.model` passes through |
+| 2.1.331 | `claude_code.llm_request` spans add `gen_ai.usage.*`, `gen_ai.response.model`, and `gen_ai.operation.name`; native `gen_ai.usage.input_tokens` includes prompt-cache tokens | the edge writes `input_tokens` plus both cache counters, which equals the native value; `gen_ai.response.model` passes through |
 | 2.1.346 | spans add `error.type`, request settings, and tool names; failed turns have error status | `error.type` drops; request settings in the canonical vocabulary pass through; span status is preserved |
 | 2.1.347 | on `llm_request`, `gen_ai.response.id` is the message ID, absent on failed requests; `gen_ai.request.model` drops the `[1m]` tag | the traces and logs chat sources no longer agree on `gen_ai.response.id` |
 | 2.1.349 | each API attempt has its own `api_request` event, with new `request_status`; cancelled, failed, and background requests are logged; `llm_request` token counts sum the attempts | under `chat_source: logs`, one request can give more than one chat span, and background checks can become chat spans |
@@ -40,7 +40,11 @@ Version numbers are entries in the
 The monitoring docs page (unversioned, fetched 2026-12-25) still says Claude
 Code sets no `gen_ai.usage.*` attributes and that `gen_ai.response.id` equals
 `request_id`. That conflicts with the 2.1.331 and 2.1.347 changelog entries.
-Only a capture can settle it. The 2.1.345 entry also adds `canonical_model`,
+A 2026-12-25 run of 2.1.358 against a mock Messages
+API (usage: 3 input, 100 cache read, 50 cache write) recorded `input_tokens` 3
+and `gen_ai.usage.input_tokens` 153 on the span, and `input_tokens` 3 on the
+`api_request` record. It settles the usage part; the `gen_ai.response.id`
+conflict still needs a capture. The 2.1.345 entry also adds `canonical_model`,
 cost, and context window size to OpenTelemetry without naming the signal; the
 docs span tables list no cost attribute, so this review did not verify whether
 traces now carry cost.
@@ -126,7 +130,7 @@ raw key that would map there).
 
 | Raw key | Span type | Canonical key | Status |
 |---|---|---|---|
-| `input_tokens` | llm_request | `gen_ai.usage.input_tokens` | mapped (absent when the span carries neither `input_tokens` nor a native `gen_ai.usage.input_tokens`; `input_tokens` excludes cache tokens and overwrites the cache-inclusive native value of 2.1.331+, which survives only without `input_tokens`) |
+| `input_tokens` | llm_request | `gen_ai.usage.input_tokens` | mapped, plus `cache_read_tokens` and `cache_creation_tokens` (absent when the span carries neither `input_tokens` nor a native `gen_ai.usage.input_tokens`; `input_tokens` is the uncached count, so the sum is the whole prompt on every version; the native value of 2.1.331+, already inclusive, survives only without `input_tokens`) |
 | `output_tokens` | llm_request | `gen_ai.usage.output_tokens` | mapped (same condition) |
 | `cache_read_tokens` | llm_request | `gen_ai.usage.cache_read.input_tokens` | mapped (same condition; the wire reports zero as `0`, not by omission) |
 | `cache_creation_tokens` | llm_request | `gen_ai.usage.cache_write.input_tokens` | mapped (same condition) |
@@ -339,7 +343,7 @@ Per claimed record:
 | --- | --- |
 | `model` | `gen_ai.request.model` |
 | `request_id` | `gen_ai.response.id` |
-| `input_tokens` | `gen_ai.usage.input_tokens` |
+| `input_tokens` | `gen_ai.usage.input_tokens` (plus `cache_read_tokens` and `cache_creation_tokens`: the record's count is uncached) |
 | `output_tokens` | `gen_ai.usage.output_tokens` |
 | `cache_read_tokens` | `gen_ai.usage.cache_read.input_tokens` |
 | `cache_creation_tokens` | `gen_ai.usage.cache_write.input_tokens` |

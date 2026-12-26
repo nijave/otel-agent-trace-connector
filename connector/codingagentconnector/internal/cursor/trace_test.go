@@ -127,7 +127,7 @@ func TestBuildTraceChatSpans(t *testing.T) {
 	require.Equal(t, NameAPIRequest, stringAttrOn(t, chat, "coding_agent.source.event"))
 	require.Equal(t, "normalized", stringAttrOn(t, chat, "coding_agent.source"))
 	require.Equal(t, "cursor", stringAttrOn(t, chat, "coding_agent.client.name"))
-	require.Equal(t, int64(100), intAttrOn(t, chat, "gen_ai.usage.input_tokens"))
+	require.Equal(t, int64(160), intAttrOn(t, chat, "gen_ai.usage.input_tokens"))
 	require.Equal(t, int64(200), intAttrOn(t, chat, "gen_ai.usage.output_tokens"))
 	_, ok := chat.Attributes().Get("coding_agent.cursor.billable")
 	require.False(t, ok)

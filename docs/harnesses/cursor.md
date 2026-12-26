@@ -168,9 +168,17 @@ raw key that would map there).
 
 ##### api_request → chat
 
+The wire reference does not say whether `input_tokens` includes cached tokens,
+and no live capture exists. The edge reads it as the uncached count and adds
+the cache counters, by inference: `cursor.token.usage` lists `input`,
+`cache_read`, and `cache_creation` as separate token types, and the Admin API's
+usage events report `inputTokens` without cache. Cursor's SDK and hooks use the
+other convention (cache included), so if the export does too, this edge counts
+cached tokens twice. A capture from an Enterprise destination would settle it.
+
 | Raw key | Canonical key | Status |
 |---|---|---|
-| `cursor.api.request.input_tokens` | `gen_ai.usage.input_tokens` | mapped |
+| `cursor.api.request.input_tokens` | `gen_ai.usage.input_tokens` | mapped, plus the two cache counters (inferred: see below) |
 | `cursor.api.request.output_tokens` | `gen_ai.usage.output_tokens` | mapped |
 | `cursor.api.request.cache_read_tokens` | `gen_ai.usage.cache_read.input_tokens` | mapped |
 | `cursor.api.request.cache_creation_tokens` | `gen_ai.usage.cache_write.input_tokens` | mapped |

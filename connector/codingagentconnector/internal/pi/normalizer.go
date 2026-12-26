@@ -341,6 +341,9 @@ func mapUsage(attrs, wire pcommon.Map) {
 			}
 		}
 	}
+	// pi-ai reports input as the uncached count on every provider, and the
+	// cache reads and writes beside it.
+	canonical.AddCacheToInput(attrs)
 	mapCost(attrs, wire, blob)
 }
 

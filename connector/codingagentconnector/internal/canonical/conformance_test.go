@@ -305,3 +305,16 @@ func TestVocabularyDocsMirror(t *testing.T) {
 		t.Errorf("the vocabulary block in %s drifted from canonicalAttributeKeys;\nreplace everything between %s\nand %s with:\n\n%s", docPath, start, end, want.String())
 	}
 }
+
+func TestCheckRejectsCacheExclusiveInputTokens(t *testing.T) {
+	e := Edge{Name: "t", Normalize: func(RawInput) (ptrace.Traces, error) {
+		out := ptrace.NewTraces()
+		attrs := out.ResourceSpans().AppendEmpty().ScopeSpans().AppendEmpty().Spans().AppendEmpty().Attributes()
+		attrs.PutInt("gen_ai.usage.input_tokens", 3)
+		attrs.PutInt("gen_ai.usage.cache_read.input_tokens", 100)
+		return out, nil
+	}}
+	if errs := Check(e); !contains(errs, "below its cache counters") {
+		t.Fatalf("expected a cache-inclusivity violation, got %v", errs)
+	}
+}

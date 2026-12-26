@@ -507,6 +507,38 @@ func TestGenAINormalizerRemapsStrandsUnderscoreUsageKeys(t *testing.T) {
 	}
 }
 
+// Strands releases before its _total_prompt_tokens helper send Bedrock's
+// cache-exclusive inputTokens; totalTokens counting the cache on top is what
+// identifies them. Later releases send the whole prompt, so input+output
+// already equals the total.
+func TestGenAINormalizerStrandsInputIncludesCache(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		input, total, want int64
+		scope              string
+	}{
+		{"cache-exclusive input", 10, 165, 160, "strands.telemetry.tracer"},
+		{"already inclusive", 160, 165, 160, "strands.telemetry.tracer"},
+		{"other emitters are left alone", 10, 165, 10, "opentelemetry.instrumentation.openai_v2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := ptrace.NewTraces()
+			span := newGroup(input, tc.scope, "chat glm-4.7")
+			span.Attributes().PutStr("gen_ai.operation.name", "chat")
+			span.Attributes().PutInt("gen_ai.usage.input_tokens", tc.input)
+			span.Attributes().PutInt("gen_ai.usage.output_tokens", 5)
+			span.Attributes().PutInt("gen_ai.usage.total_tokens", tc.total)
+			span.Attributes().PutInt("gen_ai.usage.cache_read_input_tokens", 100)
+			span.Attributes().PutInt("gen_ai.usage.cache_write_input_tokens", 50)
+
+			sink := &traceSink{}
+			require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+			out := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0)
+			require.Equal(t, tc.want, attrInt(t, out, "gen_ai.usage.input_tokens"))
+		})
+	}
+}
+
 // TestGenAINormalizerCoercesNonIntCacheCounters pins that underscore cache
 // keys carrying doubles or numeric strings land on their dotted canonical
 // counterparts instead of being deleted unmapped.
@@ -1202,7 +1234,7 @@ func TestGenAINormalizerClaimsAntigravityScope(t *testing.T) {
 	require.False(t, hasSecret, "content attribute must be stripped")
 
 	chatOut := spans.At(1)
-	require.Equal(t, int64(12026), attrInt(t, chatOut, "gen_ai.usage.input_tokens"))
+	require.Equal(t, int64(25585), attrInt(t, chatOut, "gen_ai.usage.input_tokens"))
 	require.Equal(t, int64(693), attrInt(t, chatOut, "gen_ai.usage.output_tokens"))
 	require.Equal(t, int64(13559), attrInt(t, chatOut, "gen_ai.usage.cache_read.input_tokens"))
 

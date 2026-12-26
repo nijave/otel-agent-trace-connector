@@ -14,7 +14,9 @@ without carrying what developers typed, what tools received, or what tools
 returned.
 
 Cost computation happens downstream. Canonical spans carry token counts,
-including the cache and reasoning splits that price differently, and
+including the cache and reasoning splits that price differently
+(the cache splits are
+[parts of `input_tokens`](canonical-attributes.md), not additions to it), and
 pricing joins happen at query time, so historical traces stay correct as
 provider prices change. The
 [canonical attribute vocabulary](canonical-attributes.md) scopes itself to

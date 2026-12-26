@@ -165,6 +165,9 @@ func validateCanonicalTraces(traces ptrace.Traces, runID, agent string) error {
 	if err := rejectSensitiveAttrs(spans); err != nil {
 		return err
 	}
+	if err := rejectCacheExclusiveInput(spans); err != nil {
+		return err
+	}
 	switch agent {
 	case "openai_adhoc":
 		if err := rejectGenAIContent(spans); err != nil {
@@ -261,6 +264,28 @@ func validateCanonicalTraces(traces ptrace.Traces, runID, agent string) error {
 		}
 		return nil
 	})
+}
+
+// rejectCacheExclusiveInput fails a run whose input_tokens cannot contain the
+// cache reads and writes reported beside it.
+func rejectCacheExclusiveInput(spans []ptrace.Span) error {
+	for _, span := range spans {
+		attrs := span.Attributes()
+		input, ok := attrs.Get("gen_ai.usage.input_tokens")
+		if !ok {
+			continue
+		}
+		var cache int64
+		for _, key := range []string{"gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_write.input_tokens"} {
+			if value, ok := attrs.Get(key); ok {
+				cache += value.Int()
+			}
+		}
+		if input.Int() < cache {
+			return fmt.Errorf("span %q input_tokens %d is below its cache counters %d", span.Name(), input.Int(), cache)
+		}
+	}
+	return nil
 }
 
 func validateClaudeRawTraces(traces ptrace.Traces, runID string) error {

@@ -691,7 +691,7 @@ func TestPiTraceNormalizerAllowlistsEverySpanType(t *testing.T) {
 		"gen_ai.conversation.id":                "session-1",
 		"gen_ai.response.finish_reasons":        []any{"stop"},
 		"gen_ai.response.id":                    "resp-1",
-		"gen_ai.usage.input_tokens":             int64(1),
+		"gen_ai.usage.input_tokens":             int64(10),
 		"gen_ai.usage.output_tokens":            int64(2),
 		"gen_ai.usage.total_tokens":             int64(3),
 		"gen_ai.usage.cache_read.input_tokens":  int64(4),
@@ -936,7 +936,7 @@ func TestPiTraceNormalizerMapsUsageBlobAndFallsBackToFlatKeys(t *testing.T) {
 			name:  "blob only",
 			usage: `{"input":4,"output":56,"cacheRead":1227,"cacheWrite":0,"cacheWrite1h":0,"reasoning":9,"totalTokens":1287,"cost":{"total":0.00004}}`,
 			want: map[string]int64{
-				"gen_ai.usage.input_tokens":             4,
+				"gen_ai.usage.input_tokens":             1231,
 				"gen_ai.usage.output_tokens":            56,
 				"gen_ai.usage.total_tokens":             1287,
 				"gen_ai.usage.cache_read.input_tokens":  1227,
@@ -955,7 +955,7 @@ func TestPiTraceNormalizerMapsUsageBlobAndFallsBackToFlatKeys(t *testing.T) {
 				"usage.cache_write":  "6",
 			},
 			want: map[string]int64{
-				"gen_ai.usage.input_tokens":             7,
+				"gen_ai.usage.input_tokens":             13,
 				"gen_ai.usage.output_tokens":            8,
 				"gen_ai.usage.total_tokens":             15,
 				"gen_ai.usage.cache_read.input_tokens":  0,
@@ -1042,6 +1042,7 @@ func TestPiTraceNormalizerAgainstCaptureV019(t *testing.T) {
 	require.Len(t, chats, 2)
 	require.Equal(t, int64(0), attrInt(t, chats[0], "gen_ai.usage.cache_read.input_tokens"))
 	require.Equal(t, int64(2304), attrInt(t, chats[1], "gen_ai.usage.cache_read.input_tokens"))
+	require.Equal(t, int64(2351), attrInt(t, chats[1], "gen_ai.usage.input_tokens"), "47 uncached + 2304 read")
 	require.Equal(t, int64(7), attrInt(t, chats[1], "gen_ai.usage.output_tokens"))
 
 	tool := findSpan(t, all, "execute_tool bash")
@@ -1107,8 +1108,8 @@ func TestPiTraceNormalizerAgainstCaptureV0128(t *testing.T) {
 
 	// Usage arrives only inside the serialized object on this wire.
 	for i, want := range []struct{ input, output, total, cacheRead, cacheWrite int64 }{
-		{input: 4, output: 56, total: 1287, cacheRead: 1227, cacheWrite: 0},
-		{input: 2, output: 3, total: 1304, cacheRead: 1299, cacheWrite: 0},
+		{input: 1231, output: 56, total: 1287, cacheRead: 1227, cacheWrite: 0},
+		{input: 1301, output: 3, total: 1304, cacheRead: 1299, cacheWrite: 0},
 	} {
 		require.Equal(t, want.input, attrInt(t, chats[i], "gen_ai.usage.input_tokens"))
 		require.Equal(t, want.output, attrInt(t, chats[i], "gen_ai.usage.output_tokens"))
