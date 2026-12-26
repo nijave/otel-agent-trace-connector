@@ -51,10 +51,17 @@ the same scope name. Besides the turn, generation, tool, and `llm-stream`
 spans, it can emit `chat-input`, `chat-steer…`, `chat-followup…`,
 `subagent …`, and (absent in 0.1.31, present by 0.1.45) auxiliary model-call
 spans named `Compaction [#n]`, `Branch Summary [#n]`, or
-`Tool LLM Usage [#n]`. None of these is a canonical span type, so all drop.
-**Coverage caveat:** tokens and cost of compaction, branch-summary, and
-tool-internal model calls therefore never reach canonical output (0.1.49
-source review; not observed on the wire). Sibling extensions also provide
+`Tool LLM Usage [#n]` (0.1.28 and 0.1.31 name them without the index).
+`Compaction` and `Branch Summary` spans map to `chat` spans (see the matrix);
+the rest drop. **Coverage caveat:** tokens and cost of tool-internal model
+calls (`Tool LLM Usage`) never reach canonical output. The connector drops
+them because the extension reports whatever usage a tool result carries, and a
+subagent tool can report usage that the subagent's own generations already
+traced
+([`pi-subagents` 0.91.0](https://www.npmjs.com/package/pi-subagents/v/0.91.0)
+`src/shared/utils.js` leaves unattributed child usage on the tool result;
+source review 2026-12-25).
+Sibling extensions also provide
 traces — `pi-otel-telemetry`,
 `@the-agency/pi-observability`, `pi-otel` (NikiforovAll), `maxmalkin/pi-OTEL`,
 `devkade/pi-opentelemetry` — each with its own span shape; see
@@ -86,6 +93,10 @@ no cross-span lookup: the same span states both the agent and its parent.
 
 #### Attribute matrix
 
+Span status: the code passes through and the wire message drops. The pinned
+0.1.28 extension puts a failed tool's result text there, even with
+`includePayloads` off.
+
 Status is one of **mapped** (remapped onto the canonical key; a parenthetical
 names any wire condition under which the key is absent), **dropped**
 (deliberately removed from canonical output; recoverable only via a raw
@@ -96,10 +107,19 @@ only in one serialized object, provider only inside the model id).
 
 ##### llm-generation span → chat
 
+A span whose `source` attribute is `compaction` or `branch_summary` also
+becomes a `chat` span through this table. It is a model call outside the agent
+loop, so no `llm-generation` span repeats its usage, and the span name is never
+read. A compaction or branch summary outside a turn is the root of its own
+trace and keeps no parent. The compaction wire was captured from 0.1.28 (pi
+1.3.0) and 0.1.49 (pi 1.12.0) against a mock model server (2026-12-25,
+`internal/pi/testdata/pi-compaction-traces.json`); branch summaries follow the
+source and are not captured.
+
 | Raw key | Canonical key | Status |
 |---|---|---|
-| `requestedModel` | `gen_ai.request.model` | mapped (also names the span; absent when the extension omits it — the 0.1.9 wire — and `model` then supplies both) |
-| `model` | `gen_ai.request.model` | mapped (only as the fallback when `requestedModel` is absent; on 0.1.28 the value is gateway-prefixed and names the span only through `requestedModel`) |
+| `requestedModel` | `gen_ai.request.model` | mapped (also names the span; absent when the extension omits it — the 0.1.9 wire, where `model` then supplies both, and the extension's own compaction and branch-summary reports, which carry no model) |
+| `model` | `gen_ai.request.model` | mapped (only as the fallback when `requestedModel` is absent, and never on a compaction or branch-summary span, where 0.1.28 reports the session's configured model and 0.1.49 `unknown/unknown`; on 0.1.28 the value is gateway-prefixed and names the span only through `requestedModel`) |
 | `provider` | `gen_ai.provider.name` | mapped (verbatim, when non-empty — 0.1.9 wire only; deliberate divergence, the value is operator-authored and often a gateway/harness label, unlike the recognized-provider values other edges emit) |
 | `model` of the exact shape `<prefix>/<requestedModel>` | `gen_ai.provider.name` | mapped (the prefix, for example `opencode-go`; absent when `provider` is present, when `model` carries no `/`, when `requestedModel` is absent, or when the remainder differs from `requestedModel` — the edge never guesses a provider) |
 | `thinkingLevel` | `gen_ai.request.reasoning.level` | mapped (verbatim, when non-empty — 0.1.28 wire only) |
@@ -113,15 +133,16 @@ only in one serialized object, provider only inside the model id).
 | `stopReason` | `gen_ai.response.finish_reasons` | mapped (single-element slice, when non-empty) |
 | `responseId` | `gen_ai.response.id` | mapped (when non-empty) |
 | `langfuse.observation.completion_start_time` | `gen_ai.response.time_to_first_chunk` | mapped (0.1.28; ISO-8601 timestamp of the first streamed token minus the span start, in seconds as a double; absent when the extension observed no first token, when the value does not parse as RFC 3339, or when it precedes the span start) |
-| `usage` → `cost` → `total` | `coding_agent.usage.cost` | mapped (USD double, 0.1.28 serialized object; absent when the object has no numeric `cost.total`; the value is an estimate from Pi's model pricing, and a model without pricing can report `0` with `costSource` = `unknown`, which maps as `0` — source review of 0.1.28 and 0.1.49) |
-| `usage.cost.total` | `coding_agent.usage.cost` | mapped (0.1.9 flat key, fallback only when the serialized object carries no `cost.total`) |
+| `usage` → `cost` → `total` | `coding_agent.usage.cost` | mapped (USD double, 0.1.28 serialized object; absent when the object has no numeric `cost.total` or when `costSource` is `unknown`, which is how the extension reports a model without pricing, with a cost of `0`; the value is an estimate from Pi's model pricing) |
+| `usage.cost.total` | `coding_agent.usage.cost` | mapped (0.1.9 flat key, fallback only when the serialized object carries no `cost.total`; absent when `costSource` is `unknown`) |
 | `usage` → `cost` → `input`/`output`/`cacheRead`/`cacheWrite`, `usage` → `cacheWrite1h` | — | dropped (per-component cost breakdown and the 1h cache-write counter have no canonical counterpart) |
 | `reasoning`, `cacheWrite1h` (standalone attributes) | — | dropped (0.1.28 duplicates the same numbers inside the `usage` object, which is the source the edge reads) |
+| `source` | `coding_agent.source.event` | mapped (only the values `compaction` and `branch_summary`; every other value leaves the event as `llm-generation` on a generation span) |
 | `llmGenerationId` | — | dropped |
 | `sessionId` | `gen_ai.conversation.id` | mapped (every raw Pi span carries its own `sessionId`, so the canonical `chat` span carries the conversation id even when Pi exports children in batches without their turn; absent when empty or when the wire carries a non-empty native `gen_ai.conversation.id`, which wins) |
 | `childSessionId` | `gen_ai.agent.id` | mapped (verbatim, when non-empty; only a subagent pi process stamps the events it publishes with its own session id under this key — `@amaster.ai/pi-telemetry` `dist/extension.js`, `dist/langfuse/metadata.js` — and the same field is what switches the raw span name to `llm-generation [subagent] …`; it equals the span's `gen_ai.conversation.id`, and main-agent spans carry neither this key nor the parent key below) |
 | `parentSessionId` | `coding_agent.agent.parent_id` | mapped (verbatim, when non-empty; the spawning session's id, joinable to the parent's `gen_ai.conversation.id`; present only on spans a subagent process emitted) |
-| `status`, `api`, `source`, `costSource` | — | dropped |
+| `status`, `api`, `costSource` | — | dropped (`costSource` = `unknown` suppresses the cost, above) |
 
 Provider values may carry harness/route labels (for example a router or
 gateway tag); the edge passes an explicit `provider` through verbatim rather
@@ -171,8 +192,9 @@ canonical key maps from it.
 #### Connector-written attributes
 
 The connector writes these itself rather than remapping them from raw keys.
-They appear on every span of the three recognized shapes (`chat-turn`,
-`llm-generation…` prefixes, and tool spans carrying `toolName`); a span
+They appear on every span of the recognized shapes (`chat-turn`,
+`llm-generation…` prefixes, compaction and branch-summary `source` values, and
+tool spans carrying `toolName`); a span
 matching none of these shapes is not native Pi and drops from canonical
 output (the raw pipelines preserve it):
 
@@ -188,12 +210,13 @@ output (the raw pipelines preserve it):
   read only by the programmatic env factory, which the extension does not
   call — `@amaster.ai/pi-telemetry` 0.1.28 and 0.1.49 `dist/otel.js`,
   `dist/extension.js`, checked 2026-12-25)
-- `coding_agent.source.event` (original native span name for turns and
-  tools; the constant `llm-generation` for generation spans, so the lane and
-  index suffix drops). With `includePayloads` enabled (off by default), the
-  extension appends an argument summary to a raw tool span name, for example
-  `bash [<command>]`, and this key then carries that text (source review of
-  0.1.28 and 0.1.49 `toolObservationName`; not captured)
+- `coding_agent.source.event` (the constant `chat-turn` for turns and
+  `llm-generation` for generation spans, so the lane and index suffix drops;
+  the `source` value for compaction and branch-summary spans; `toolName` for
+  tools, never the raw span name: with `includePayloads` on
+  (off by default), the extension appends an argument summary to it, for
+  example `bash [<command>]` — source review of 0.1.28 and 0.1.49
+  `toolObservationName`; not captured)
 
 Because the canonical attribute map is rebuilt rather than filtered, no raw
 key survives on a kept span — Langfuse observation baggage (`langfuse.*`),

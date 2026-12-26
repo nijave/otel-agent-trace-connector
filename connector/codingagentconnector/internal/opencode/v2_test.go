@@ -12,9 +12,9 @@ import (
 	"github.com/nijave/otel-agent-trace-connector/connector/codingagentconnector/internal/canonical"
 )
 
-// The 2.x fixture is a wire capture of @opencode/cli 2.6.7 (one bash tool turn)
-// run against a local mock model, so model names, token counts, and finish
-// reasons are the mock's. Trimmed to the step, tool, and a few noise spans.
+// The 2.x fixture is a wire capture of @opencode/cli 2.6.7 (one shell tool turn)
+// run against z-ai/glm-5.3-flash on OpenRouter. Trimmed to the step, tool, and a
+// few noise spans.
 const fixture2x = "opencode-2x-native-traces.json"
 
 func TestOpenCode2Conformance(t *testing.T) {
@@ -50,7 +50,7 @@ func TestOpenCode2SpanShape(t *testing.T) {
 		if span.Name() == "invoke_agent opencode" {
 			require.True(t, span.ParentSpanID().IsEmpty())
 			requireStr(t, span, "coding_agent.client.version", "2.6.7")
-			requireStr(t, span, "gen_ai.provider.name", "mock")
+			requireStr(t, span, "gen_ai.provider.name", "openrouter")
 			conversation, found := span.Attributes().Get("gen_ai.conversation.id")
 			require.True(t, found)
 			require.NotEmpty(t, conversation.Str())
@@ -59,7 +59,7 @@ func TestOpenCode2SpanShape(t *testing.T) {
 		require.True(t, ok, "%s must hang off a kept step span", span.Name())
 		require.Equal(t, "invoke_agent opencode", parent.Name())
 	}
-	require.Equal(t, map[string]int{"invoke_agent opencode": 2, "chat mock-model": 2, "execute_tool shell": 1}, names)
+	require.Equal(t, map[string]int{"invoke_agent opencode": 2, "chat z-ai/glm-5.3-flash": 2, "execute_tool shell": 1}, names)
 }
 
 // The `effect` scope belongs to any Effect application, so only OpenCode's
@@ -95,4 +95,17 @@ func requireStr(t *testing.T, span ptrace.Span, key, want string) {
 	value, ok := span.Attributes().Get(key)
 	require.True(t, ok, "%s missing %s", span.Name(), key)
 	require.Equal(t, want, value.Str())
+}
+
+func TestOpenCode2DropsStatusMessage(t *testing.T) {
+	input := ptrace.NewTraces()
+	tool := newGroup(input, "effect", "Tool.execute")
+	input.ResourceSpans().At(0).Resource().Attributes().PutStr("service.name", "opencode")
+	tool.Status().SetCode(ptrace.StatusCodeError)
+	tool.Status().SetMessage("tool output")
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(t.Context(), input))
+	got := allSpans(sink.all()[0])[0].Status()
+	require.Equal(t, ptrace.StatusCodeError, got.Code())
+	require.Empty(t, got.Message())
 }

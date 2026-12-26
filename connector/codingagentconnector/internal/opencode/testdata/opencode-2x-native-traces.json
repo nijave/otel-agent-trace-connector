@@ -36,13 +36,13 @@
           {
             "key": "opencode.run",
             "value": {
-              "stringValue": "fe213adc"
+              "stringValue": "8fb594bb"
             }
           },
           {
             "key": "service.instance.id",
             "value": {
-              "stringValue": "fe213adc"
+              "stringValue": "8fb594bb"
             }
           },
           {
@@ -68,30 +68,151 @@
           },
           "spans": [
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "518923bc5fa04b02",
-              "parentSpanId": "d2281c2c037e03ef",
-              "name": "LLM.stream",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "b5835297ae87c5ba",
+              "parentSpanId": "cdffe0ad41e8d992",
+              "name": "LLM.compile",
               "kind": 1,
-              "startTimeUnixNano": "1798244919603190596",
-              "endTimeUnixNano": "1798244919751230449",
+              "startTimeUnixNano": "1798252343504831587",
+              "endTimeUnixNano": "1798252343506580568",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            },
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "bce2356f3015e503",
+              "parentSpanId": "70baddaf5d212ccd",
+              "name": "LLM.compile",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343507984574",
+              "endTimeUnixNano": "1798252343508552248",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
+                  }
+                }
+              ],
+              "droppedAttributesCount": 0,
+              "events": [],
+              "droppedEventsCount": 0,
+              "status": {
+                "code": 1
+              },
+              "links": [],
+              "droppedLinksCount": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "telemetry.sdk.name",
+            "value": {
+              "stringValue": "effect"
+            }
+          },
+          {
+            "key": "telemetry.sdk.language",
+            "value": {
+              "stringValue": "nodejs"
+            }
+          },
+          {
+            "key": "telemetry.sdk.version",
+            "value": {
+              "stringValue": "4.1.0"
+            }
+          },
+          {
+            "key": "deployment.environment.name",
+            "value": {
+              "stringValue": "latest"
+            }
+          },
+          {
+            "key": "opencode.client",
+            "value": {
+              "stringValue": "cli"
+            }
+          },
+          {
+            "key": "opencode.run",
+            "value": {
+              "stringValue": "8fb594bb"
+            }
+          },
+          {
+            "key": "service.instance.id",
+            "value": {
+              "stringValue": "8fb594bb"
+            }
+          },
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "opencode"
+            }
+          },
+          {
+            "key": "service.version",
+            "value": {
+              "stringValue": "2.6.7"
+            }
+          }
+        ],
+        "droppedAttributesCount": 0
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "effect",
+            "version": "4.1.0"
+          },
+          "spans": [
+            {
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "cdffe0ad41e8d992",
+              "parentSpanId": "1ac22d524d060015",
+              "name": "LLM.stream",
+              "kind": 1,
+              "startTimeUnixNano": "1798252343504726828",
+              "endTimeUnixNano": "1798252344411303285",
+              "attributes": [
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 },
                 {
                   "key": "gen_ai.provider.name",
                   "value": {
-                    "stringValue": "mock"
+                    "stringValue": "openrouter"
                   }
                 },
                 {
                   "key": "gen_ai.request.model",
                   "value": {
-                    "stringValue": "mock-model"
+                    "stringValue": "z-ai/glm-5.3-flash"
                   }
                 }
               ],
@@ -105,18 +226,18 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "a5924765c1b7a58f",
-              "parentSpanId": "d2281c2c037e03ef",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "a9de37f35773958a",
+              "parentSpanId": "1ac22d524d060015",
               "name": "SessionRunner.flush",
               "kind": 1,
-              "startTimeUnixNano": "1798244919751309898",
-              "endTimeUnixNano": "1798244919751363377",
+              "startTimeUnixNano": "1798252344411326884",
+              "endTimeUnixNano": "1798252344411370484",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 }
               ],
@@ -130,24 +251,24 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "a11ba5f1d3cfc459",
-              "parentSpanId": "2dbc5896855ca5b2",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "0aad1b8f21ae0fca",
+              "parentSpanId": "4fa81a5708ad4164",
               "name": "ShellTool.prepare",
               "kind": 1,
-              "startTimeUnixNano": "1798244919778189846",
-              "endTimeUnixNano": "1798244919779838969",
+              "startTimeUnixNano": "1798252344442056866",
+              "endTimeUnixNano": "1798252344444508901",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 },
                 {
                   "key": "gen_ai.tool.call.id",
                   "value": {
-                    "stringValue": "call_mock_1"
+                    "stringValue": "call_f7e6d8874d1143319456e602"
                   }
                 }
               ],
@@ -161,18 +282,18 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "f25f8f2fc325029b",
-              "parentSpanId": "d2281c2c037e03ef",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "048e30ea407c9e38",
+              "parentSpanId": "1ac22d524d060015",
               "name": "Tool.execute",
               "kind": 1,
-              "startTimeUnixNano": "1798244919753640174",
-              "endTimeUnixNano": "1798244919858310306",
+              "startTimeUnixNano": "1798252344413124116",
+              "endTimeUnixNano": "1798252344529081476",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 },
                 {
@@ -184,7 +305,7 @@
                 {
                   "key": "gen_ai.tool.call.id",
                   "value": {
-                    "stringValue": "call_mock_1"
+                    "stringValue": "call_f7e6d8874d1143319456e602"
                   }
                 },
                 {
@@ -204,30 +325,30 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "d2281c2c037e03ef",
-              "parentSpanId": "00dea5bba8a55e87",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "1ac22d524d060015",
+              "parentSpanId": "7bfab83260ee100d",
               "name": "SessionStep.attempt",
               "kind": 1,
-              "startTimeUnixNano": "1798244919602824659",
-              "endTimeUnixNano": "1798244919870768820",
+              "startTimeUnixNano": "1798252343504378851",
+              "endTimeUnixNano": "1798252344540811454",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 },
                 {
                   "key": "gen_ai.provider.name",
                   "value": {
-                    "stringValue": "mock"
+                    "stringValue": "openrouter"
                   }
                 },
                 {
                   "key": "gen_ai.request.model",
                   "value": {
-                    "stringValue": "mock-model"
+                    "stringValue": "z-ai/glm-5.3-flash"
                   }
                 },
                 {
@@ -239,7 +360,7 @@
                 {
                   "key": "opencode.llm.first_output_ms",
                   "value": {
-                    "intValue": 145
+                    "intValue": 596
                   }
                 },
                 {
@@ -257,25 +378,31 @@
                 {
                   "key": "gen_ai.usage.input_tokens",
                   "value": {
-                    "intValue": 120
+                    "intValue": 5936
                   }
                 },
                 {
                   "key": "gen_ai.usage.output_tokens",
                   "value": {
-                    "intValue": 30
+                    "intValue": 65
                   }
                 },
                 {
                   "key": "gen_ai.usage.cache_read.input_tokens",
                   "value": {
-                    "intValue": 20
+                    "intValue": 0
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_creation.input_tokens",
+                  "value": {
+                    "intValue": 0
                   }
                 },
                 {
                   "key": "opencode.usage.cost_usd",
                   "value": {
-                    "intValue": 0
+                    "doubleValue": 0.00040144
                   }
                 }
               ],
@@ -289,18 +416,18 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "00dea5bba8a55e87",
-              "parentSpanId": "ae181b6e6220adc4",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "7bfab83260ee100d",
+              "parentSpanId": "8e070797b2d8d5e9",
               "name": "SessionRunner.runStep",
               "kind": 1,
-              "startTimeUnixNano": "1798244919599817960",
-              "endTimeUnixNano": "1798244919870822229",
+              "startTimeUnixNano": "1798252343500990116",
+              "endTimeUnixNano": "1798252344540863314",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 }
               ],
@@ -314,18 +441,18 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "4d3551460e8b16c0",
-              "parentSpanId": "25406e727823eaa4",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "789e438a5543f883",
+              "parentSpanId": "095fcb1ef499fb43",
               "name": "LLM.compile",
               "kind": 1,
-              "startTimeUnixNano": "1798244919880919657",
-              "endTimeUnixNano": "1798244919882186745",
+              "startTimeUnixNano": "1798252344550451194",
+              "endTimeUnixNano": "1798252344551676762",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 }
               ],
@@ -339,30 +466,30 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "25406e727823eaa4",
-              "parentSpanId": "a3655018d41bef3a",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "095fcb1ef499fb43",
+              "parentSpanId": "5c64d4b360877427",
               "name": "LLM.stream",
               "kind": 1,
-              "startTimeUnixNano": "1798244919880860098",
-              "endTimeUnixNano": "1798244919895499560",
+              "startTimeUnixNano": "1798252344550376005",
+              "endTimeUnixNano": "1798252344964167422",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 },
                 {
                   "key": "gen_ai.provider.name",
                   "value": {
-                    "stringValue": "mock"
+                    "stringValue": "openrouter"
                   }
                 },
                 {
                   "key": "gen_ai.request.model",
                   "value": {
-                    "stringValue": "mock-model"
+                    "stringValue": "z-ai/glm-5.3-flash"
                   }
                 }
               ],
@@ -376,18 +503,18 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "df70fc16d32c2491",
-              "parentSpanId": "a3655018d41bef3a",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "0e496e295f0d5227",
+              "parentSpanId": "5c64d4b360877427",
               "name": "SessionRunner.flush",
               "kind": 1,
-              "startTimeUnixNano": "1798244919895512570",
-              "endTimeUnixNano": "1798244919895529250",
+              "startTimeUnixNano": "1798252344964188292",
+              "endTimeUnixNano": "1798252344964210742",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 }
               ],
@@ -401,30 +528,30 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "a3655018d41bef3a",
-              "parentSpanId": "d5a6f3d3cbc80c47",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "5c64d4b360877427",
+              "parentSpanId": "41c94a9e0701b4b8",
               "name": "SessionStep.attempt",
               "kind": 1,
-              "startTimeUnixNano": "1798244919880698830",
-              "endTimeUnixNano": "1798244919903328771",
+              "startTimeUnixNano": "1798252344550231107",
+              "endTimeUnixNano": "1798252344974805572",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 },
                 {
                   "key": "gen_ai.provider.name",
                   "value": {
-                    "stringValue": "mock"
+                    "stringValue": "openrouter"
                   }
                 },
                 {
                   "key": "gen_ai.request.model",
                   "value": {
-                    "stringValue": "mock-model"
+                    "stringValue": "z-ai/glm-5.3-flash"
                   }
                 },
                 {
@@ -436,7 +563,7 @@
                 {
                   "key": "opencode.llm.first_output_ms",
                   "value": {
-                    "intValue": 13
+                    "intValue": 412
                   }
                 },
                 {
@@ -454,25 +581,31 @@
                 {
                   "key": "gen_ai.usage.input_tokens",
                   "value": {
-                    "intValue": 120
+                    "intValue": 6012
                   }
                 },
                 {
                   "key": "gen_ai.usage.output_tokens",
                   "value": {
-                    "intValue": 30
+                    "intValue": 4
                   }
                 },
                 {
                   "key": "gen_ai.usage.cache_read.input_tokens",
                   "value": {
-                    "intValue": 20
+                    "intValue": 5888
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.cache_creation.input_tokens",
+                  "value": {
+                    "intValue": 0
                   }
                 },
                 {
                   "key": "opencode.usage.cost_usd",
                   "value": {
-                    "intValue": 0
+                    "doubleValue": 0.000385852
                   }
                 }
               ],
@@ -486,18 +619,18 @@
               "droppedLinksCount": 0
             },
             {
-              "traceId": "a4719a238922c02cf405d6526f6b1279",
-              "spanId": "d5a6f3d3cbc80c47",
-              "parentSpanId": "ae181b6e6220adc4",
+              "traceId": "36e95ffc3f28ab65049481f4f03af23f",
+              "spanId": "41c94a9e0701b4b8",
+              "parentSpanId": "8e070797b2d8d5e9",
               "name": "SessionRunner.runStep",
               "kind": 1,
-              "startTimeUnixNano": "1798244919878244715",
-              "endTimeUnixNano": "1798244919904291081",
+              "startTimeUnixNano": "1798252344547781902",
+              "endTimeUnixNano": "1798252344976034939",
               "attributes": [
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "ses_d50401890ffe5ujUnkzeqyaZEu"
+                    "stringValue": "ses_d4fced0d0ffeFWq75nWl617HWn"
                   }
                 }
               ],

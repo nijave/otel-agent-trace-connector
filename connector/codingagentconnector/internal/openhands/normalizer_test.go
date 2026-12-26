@@ -974,3 +974,19 @@ func TestChatWithoutCostCarriesNoCostKey(t *testing.T) {
 	_, ok := findByName(t, out, "chat glm-5.3-flash")[0].Attributes().Get("coding_agent.usage.cost")
 	require.False(t, ok)
 }
+
+func TestWireStatusMessagesDrop(t *testing.T) {
+	tool := makeSpan(mustTraceID("11111111111111111111111111111111"), spanSpec{
+		spanID: "2222222222222222", name: "terminal", spanType: "TOOL", attrs: baseAttrs(),
+	})
+	tool.Status().SetCode(ptrace.StatusCodeError)
+	tool.Status().SetMessage("TOOL OUTPUT")
+	root := makeSpan(tool.TraceID(), conversationSpec())
+	root.Status().SetCode(ptrace.StatusCodeError)
+	root.Status().SetMessage("TOOL OUTPUT")
+
+	for _, span := range allSpansOf(normalizeOne(t, makeTraces(root, tool))) {
+		require.Equal(t, ptrace.StatusCodeError, span.Status().Code(), span.Name())
+		require.Empty(t, span.Status().Message(), span.Name())
+	}
+}

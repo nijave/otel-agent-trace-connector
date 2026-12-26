@@ -29,23 +29,25 @@ trace vocabulary. It exposes two edges under a single component type,
 - **Codex (logs → traces):** correlates structured `codex.*` OTLP logs into one
   canonical trace per user turn.
 - **Cursor (logs → traces):** correlates native `cursor.telemetry` OTLP logs
-  (Enterprise beta, metrics + logs only) into one canonical trace per activity
+  (Enterprise plan, metrics + logs only) into one canonical trace per activity
   burst, keyed on `cursor.conversation.id`. Chat spans carry per-request token
-  usage; the wire reports tool calls only as metrics without correlation IDs,
-  so canonical traces have no `execute_tool` children. Cursor exports
+  usage; only Grok Bot tool calls arrive as log records the edge reads, so
+  only Grok Bot traces have `execute_tool` children. Cursor exports
   server-side from Team Settings (OTLP/HTTP to `/v1/logs`) — see the
-  [Cursor OpenTelemetry Export documentation](https://cursor.com/docs/enterprise/opentelemetry-export)
-  and its [wire reference](https://cursor.com/docs/enterprise/opentelemetry-export/wire).
+  [Cursor OpenTelemetry Export documentation](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export)
+  and its [wire reference](https://docs.grok.com/build/agents-window/enterprise/opentelemetry-export/wire).
 - **OpenCode (traces → traces):** renames native Vercel AI SDK spans
   (`ai.streamText`, `ai.streamText.doStream`, `ai.toolCall`) into one
   `invoke_agent opencode` canonical trace per model step, dropping internal
   instrumentation spans and all content attributes. Claims groups whose
-  instrumentation scope is exactly named `opencode`.
+  instrumentation scope is exactly named `opencode`, and maps OpenCode 2.x
+  Effect spans (scope `effect`, `service.name=opencode`) onto the same tree.
 - **GitHub Copilot (traces → traces):** claims instrumentation scope
   `github.copilot` through the shared GenAI-semconv edge; spans rename via
   the standard operation table, and capture-gated content never reaches
   output. Per-request `github.copilot.cost` maps to `coding_agent.usage.cost`
-  on chat spans. Other vendor attributes drop under the closed canonical
+  on chat spans (GitHub documents that value as a billing multiplier, not a
+  dollar cost). Other vendor attributes drop under the closed canonical
   vocabulary.
 - **Antigravity CLI (traces → traces):** claims instrumentation scope
   `antigravity.otel` (emitted by `examples/antigravity-hook/agy_otel_hook.py`)
@@ -69,6 +71,9 @@ trace vocabulary. It exposes two edges under a single component type,
   `chat`/`invoke_agent`/`execute_tool` spans
   into the canonical vocabulary and strips content-bearing attributes and
   events. Claude Code groups keep priority, so a group is never emitted twice.
+  The scope `opentelemetry.instrumentation.genai.openai`
+  (`opentelemetry-instrumentation-genai-openai` 1.2b0 and later) is not
+  claimed.
 - **OpenHands (traces → traces):** normalizes native OpenTelemetry traces from
   the OpenHands SDK (Laminar instrumentation, scope `lmnr.tracer`) into one
   canonical `invoke_agent openhands` trace per conversation, keyed on the
