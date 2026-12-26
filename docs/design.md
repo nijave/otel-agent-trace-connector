@@ -87,7 +87,7 @@ two modes:
   can emit the full `invoke_agent`/`chat`/`execute_tool` vocabulary through
   the same scope.
 
-Strands Agents SDK has a built-in tracer (scope
+The Strands Agents Python SDK has a built-in tracer (scope
 `strands.telemetry.tracer`). Span names are already semconv-shaped:
 `invoke_agent {agent_name}`, `execute_event_loop_cycle`, `chat` (no model
 suffix; model in `gen_ai.request.model`), `execute_tool {tool_name}`,
@@ -146,8 +146,8 @@ Relevant primary sources:
 - [Collector Builder](https://opentelemetry.io/docs/collector/extend/ocb/)
 - [opentelemetry-instrumentation-openai-v2](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation-genai/opentelemetry-instrumentation-openai-v2)
 - [opentelemetry-util-genai handler](https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/util/opentelemetry-util-genai)
-- [Strands Agents traces documentation](https://strandsagents.com/docs/user-guide/observability-evaluation/traces/)
-- [Strands tracer source](https://github.com/strands-agents/sdk-python)
+- [Strands Agents traces documentation](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/traces/)
+- [Strands tracer source](https://github.com/strands-agents/harness-sdk)
 
 ## Component shape
 
@@ -732,8 +732,10 @@ golden fixtures:
 - Usage primary source follows the wire: 0.1.28 sends counters only inside a
   serialized `usage` JSON object, older releases send flat `usage.*`
   attributes, and each canonical counter falls back to the flat key when the
-  object omits it. Cost (`usage.cost.total`, the object's `cost` and
-  `cacheWrite1h`) has no canonical counterpart and stays in the raw pipeline.
+  object omits it. The per-request total (the object's `cost.total`, else
+  `usage.cost.total`) maps to `coding_agent.usage.cost`; the per-component
+  costs and `cacheWrite1h` have no canonical counterpart and stay in the raw
+  pipeline.
 - `gen_ai.provider.name` comes from the wire's `provider` attribute when it
   exists (0.1.9). 0.1.28 dropped it and prefixes `model` with the gateway
   instead, so the edge derives the provider only when `model` is exactly
@@ -910,25 +912,16 @@ request. It:
 The agent process has a configurable ten-minute default timeout so retries or
 transport stalls cannot leave an unbounded paid session running.
 
-Both E2Es run against z.ai's GLM models, so one z.ai API key covers both stacks.
-Nothing in the connector is provider-specific; z.ai is simply what these tests
-connect to. The Codex runner pins `glm-4.7`, the model the connector's pinned
-regression captures came from. Its image installs Debian's standard
-`ca-certificates` package so public TLS works without host paths. No
-`codex login` step exists: the model provider reads its key from `env_key`
-directly.
-
-Codex (since 0.144.1) speaks only the Responses API, which z.ai does not serve, so a third
-Compose service (`responses-proxy`) translates Responses to Chat Completions and
-injects `stream_options.include_usage` so token usage survives the stream.
-The proxy builds from a pinned fork commit, exists only for this test, and is not
-part of the connector or any production path. The proxy is the only container
-that receives the real z.ai key; Codex itself gets a placeholder, because its
-`env_key` variable needs setting but the value only becomes a bearer token the
-proxy ignores. Codex's inner bubblewrap sandbox cannot create a user namespace
-inside an unprivileged container, so the container disables sandboxing and acts as
-the isolation boundary: no host mount, no real credential. Model-issued commands do
-get writes and egress inside that container.
+The Codex E2E runs `gpt-5.6-luna` on OpenCode Go's Responses API, which Codex
+(since 0.144.1, Responses API only) calls directly with no proxy. Its image
+installs Debian's standard `ca-certificates` package so public TLS works without
+host paths. No `codex login` step exists: the model provider reads
+`OPENCODE_API_KEY` through `env_key`, so the container holds the real key.
+Codex's inner bubblewrap sandbox cannot create a user namespace inside an
+unprivileged container, so the container disables sandboxing and acts as the
+isolation boundary, with no host mount. Model-issued commands do get writes and
+egress inside that container, and can read the key (see
+[e2e/README.md](../e2e/README.md)).
 
 Normal verification prepares and compiles the E2E, but the automated test command
 does not invoke it.
@@ -950,7 +943,7 @@ spans.
 The openai-adhoc E2E uses a pinned Python image with pinned `openai`,
 `opentelemetry-instrumentation-openai-v2`, SDK, and OTLP exporter packages. A
 small ad-hoc agent script makes one chat-completions call to z.ai's
-OpenAI-compatible endpoint (no responses-proxy needed, unlike Codex) and
+OpenAI-compatible endpoint and
 force-flushes. It runs once, under service name `openai-adhoc`: the pinned
 util-genai (1.1b0) ignores `OTEL_SEMCONV_STABILITY_OPT_IN`, so the optional
 second run of an earlier revision emitted byte-identical spans and proved
@@ -979,9 +972,10 @@ generates the custom Collector main package; release output stays separate
 from OCB's generated `dist` source tree.
 
 The Collector resource processor adds the unique run marker before
-correlation. Codex constructs a fixed SDK resource and does not currently honor
-`OTEL_RESOURCE_ATTRIBUTES`, so relying on the agent container environment would
-make stale-output detection ineffective.
+correlation, so stale-output detection does not depend on how Codex builds its
+resource. (A source review of `rust-v0.180.0` found that Codex starts from the
+Rust SDK's default detectors, which read `OTEL_RESOURCE_ATTRIBUTES`, and also
+offers `otel.resource_attributes`; neither path was checked on the wire.)
 
 ## Known limitations and future work
 

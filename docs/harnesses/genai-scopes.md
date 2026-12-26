@@ -125,10 +125,31 @@ the keys below:
 Scope `strands.telemetry.tracer`. Strands exports prompt/completion content
 as span events by default; this edge strips those events.
 
+Last verified 2026-12-25 against the Python SDK source and docs at
+`python/v1.71.0`. This was a source and docs review, not a wire capture: the
+pinned capture and e2e image are still 1.61.1. Upstream now lives in
+`strands-agents/harness-sdk`.
+
+Headline coverage caveats:
+
+- **Python SDK only.** The TypeScript and Rust SDKs name their tracer scope
+  from `OTEL_SERVICE_NAME` (default `strands-agents`), so this edge's
+  `strands.telemetry` prefix does not claim their spans under that default.
+- **Missing tool spans.** Since 1.62.0, a tool call that a middleware
+  short-circuits, or a rejected background dispatch, records no span.
+- **Conditional usage.** A chat span that ends in an exception or cancellation
+  carries no usage. An `invoke_agent` span carries none when the invocation
+  ends in an error, or (since 1.67.0) with `gen_ai_usage_on_model_spans_only`
+  in `OTEL_SEMCONV_STABILITY_OPT_IN`.
+- **Disabled telemetry.** Since 1.70.0, `OTEL_SDK_DISABLED=true` or
+  `STRANDS_OTEL_DISABLED=true` turns off Strands spans and metrics.
+
 Strands chooses its spelling with `OTEL_SEMCONV_STABILITY_OPT_IN`. By
 default it stamps `gen_ai.system`. With `gen_ai_latest_experimental` it
 stamps `gen_ai.provider.name` instead, which passes through, and it stops
-dual-emitting the underscore cache variants.
+dual-emitting the underscore cache variants. Two spans bypass this choice:
+`execute_structured_output` stamps `gen_ai.system` in both modes, and
+`decision` (since 1.63.0, `DecisionModel` calls) stamps neither key.
 
 Prompt-cache usage: since 1.54.0 (sdk-python#3964) the tracer stamps the
 dotted spellings (`cache_read.input_tokens`, `cache_creation.input_tokens`)
@@ -140,30 +161,35 @@ pre-rename variants remap onto them, and no duplicate survives.
 
 | Raw key | Span type | Canonical key | Status |
 |---|---|---|---|
-| `gen_ai.system` | all | `gen_ai.provider.name` | mapped (value e.g. `strands-agents`; absent under `gen_ai_latest_experimental`, where `gen_ai.provider.name` arrives directly and passes through) |
-| `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent | same | kept (a chat span that ends in an exception carries no usage keys at all) |
+| `gen_ai.system` | all except `decision` | `gen_ai.provider.name` | mapped (value `strands-agents`; absent under `gen_ai_latest_experimental`, where `gen_ai.provider.name` arrives directly and passes through, except on `execute_structured_output`; `decision` spans carry neither) |
+| `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent, decision | same | kept (absent on a chat span that ends in an exception or cancellation; absent on `invoke_agent` after an error or under `gen_ai_usage_on_model_spans_only`; absent on `decision` when the model reports no usage) |
 | `gen_ai.usage.prompt_tokens` | chat, invoke_agent | `gen_ai.usage.input_tokens` | dropped (duplicate of the current key; dedupe maps it only when absent, then removes it) |
 | `gen_ai.usage.completion_tokens` | chat, invoke_agent | `gen_ai.usage.output_tokens` | dropped (same dedupe) |
-| `gen_ai.usage.total_tokens` | chat, invoke_agent | `gen_ai.usage.total_tokens` | kept (same exception condition) |
-| `gen_ai.usage.cache_read.input_tokens` | chat, invoke_agent | same | kept (on `chat` only when the model reports cache-read usage; `invoke_agent` always carries it, defaulting to 0; the underscore duplicate drops) |
-| `gen_ai.usage.cache_read_input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_read.input_tokens` | mapped (underscore variant, default mode only; dedupe maps it only when the canonical spelling is absent, which never happens in 1.61.1) |
-| `gen_ai.usage.cache_write_input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (underscore variant, default mode only; Strands never sends the canonical spelling, so in default mode this variant populates the key) |
-| `gen_ai.usage.cache_creation.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (pre-rename dotted spelling; remaps only when the canonical key is absent, then drops — the underscore write variant fills it first in default mode; under `gen_ai_latest_experimental` this is the only source; on `chat` only when the model reports cache-write usage) |
+| `gen_ai.usage.total_tokens` | chat, invoke_agent | `gen_ai.usage.total_tokens` | kept (absent under the same `chat` and `invoke_agent` conditions as above) |
+| `gen_ai.usage.cache_read.input_tokens` | chat, invoke_agent | same | kept (on `chat` only when the model reports cache-read usage; `invoke_agent` defaults it to 0 whenever it carries usage, so it is absent after an error or under `gen_ai_usage_on_model_spans_only`; the underscore duplicate drops) |
+| `gen_ai.usage.cache_read_input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_read.input_tokens` | mapped (underscore variant, default mode only, absent whenever the span carries no usage; dedupe maps it only when the canonical spelling is absent, which never happens in 1.61.1) |
+| `gen_ai.usage.cache_write_input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (underscore variant, default mode only, absent whenever the span carries no usage; Strands never sends the canonical spelling, so in default mode this variant populates the key) |
+| `gen_ai.usage.cache_creation.input_tokens` | chat, invoke_agent | `gen_ai.usage.cache_write.input_tokens` | mapped (pre-rename dotted spelling; remaps only when the canonical key is absent, then drops — the underscore write variant fills it first in default mode; under `gen_ai_latest_experimental` this is the only source; on `chat` only when the model reports cache-write usage; absent on `invoke_agent` after an error or under `gen_ai_usage_on_model_spans_only`) |
 | `gen_ai.server.time_to_first_token` | chat | `gen_ai.response.time_to_first_chunk` | mapped (milliseconds → seconds, double; double or numeric-string values coerce, truncating fractional milliseconds; the legacy key drops after the copy; absent when the chat ends in an exception or the model reports no time-to-first-byte) |
 | `gen_ai.server.request.duration` | chat | — | dropped (only when the model reports latency; absent in the pinned capture) |
-| `gen_ai.event.start_time` / `end_time` | all | same | kept |
-| `gen_ai.request.model` | chat, invoke_agent | `gen_ai.request.model` | kept |
-| `gen_ai.agent.name` | invoke_agent | `gen_ai.agent.name` | kept |
-| `gen_ai.tool.call.id` / `gen_ai.tool.name` / `gen_ai.tool.status` | execute_tool | same | kept |
+| `gen_ai.event.start_time` / `end_time` | all | same | kept (absent on `execute_structured_output` and `decision` spans) |
+| `gen_ai.response.finish_reasons` | chat | same | kept (since 1.70.0, a one-item array holding the Strands stop reason, e.g. `end_turn`; absent when the chat ends in an exception or cancellation, and in the pinned 1.61.1 capture) |
+| `error.type` | failed spans | — | dropped (since 1.70.0; the exception class name; span status survives) |
+| `gen_ai.request.model` | chat, invoke_agent | `gen_ai.request.model` | kept (absent when the model config names no model ID) |
+| `gen_ai.agent.name` | invoke_agent, execute_structured_output | `gen_ai.agent.name` | kept |
+| `gen_ai.agent.id` | execute_structured_output | `gen_ai.agent.id` | kept |
+| `gen_ai.tool.call.id` / `gen_ai.tool.name` / `gen_ai.tool.status` | execute_tool | same | kept (`status` is absent when the call ends without a result; see the missing-tool-span caveat) |
 | `event_loop.cycle_id` / `parent_cycle_id` | execute_event_loop_cycle | — | dropped |
 | `gen_ai.agent.tools` | invoke_agent | — | dropped (content) |
 | `gen_ai.tool.description` / `json_schema` | execute_tool | — | dropped (content) |
+| `gen_ai.decision.*` | decision | — | dropped (question keys, answers, latency) |
+| `strands.cancellation.type` / `strands.tool.backgrounded` | cancelled spans / execute_tool | — | dropped |
 | `gen_ai.usage.reasoning.output_tokens` | — | `gen_ai.usage.reasoning.output_tokens` | not provided |
 
 Span-name renames: `chat` gains the model suffix (`chat <model>`) when the
 model attribute is present; `invoke_agent` renames by agent name and
 `execute_tool` by tool name (`execute_tool <tool>`). Other operations
-(`execute_event_loop_cycle`, `execute_hook`, `embeddings`) keep their wire
+(`execute_event_loop_cycle`, `execute_hook`, `embeddings`, `decision`) keep their wire
 names. The rename rule applies to every family in this edge, Copilot
 included — the pinned CLI capture's `execute_tool bash bash` becomes
 `execute_tool bash` — and a span without its subject attribute keeps the bare
@@ -356,7 +382,9 @@ emitter's logs or events signal.
   `strands.event_loop.cache_read.input.tokens`,
   `strands.event_loop.cache_write.input.tokens`,
   `strands.model.time_to_first_token`. The TS SDK uses different instrument
-  names: `gen_ai.agent.*` plus `gen_ai.server.time_to_first_token`.
+  names: `gen_ai.agent.*` plus `gen_ai.server.time_to_first_token`. In Python,
+  `OTEL_SDK_DISABLED=true` or `STRANDS_OTEL_DISABLED=true` turns these metrics
+  off (since 1.70.0).
 - **github.copilot**: native on both surfaces. Copilot CLI documents
   GenAI-convention histograms (`gen_ai.client.operation.duration`,
   `gen_ai.client.token.usage`,
@@ -394,14 +422,18 @@ metrics for any emitter.
   the 1.0b0 entry, #117):
   https://github.com/open-telemetry/opentelemetry-python-genai/tree/8476682703b0b72f107bc3b58998a77dacc0d1d3/util/opentelemetry-util-genai
   (verified 2026-10-19)
-- Strands Agents 1.61.1 telemetry source (`tracer.py`, `metrics.py`,
-  `metrics_constants.py`; TS `strands-ts/src/telemetry/meter.ts`):
-  https://github.com/strands-agents/sdk-python/tree/5cb880559e5ed88bd55de2779e72d060020f756b/strands-py/src/strands/telemetry
-  (verified 2026-10-19); cache-attribute change:
-  https://github.com/strands-agents/sdk-python/pull/3964 (first released in
-  python/v1.54.0)
-- Strands logs docs: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/
-  (verified 2026-10-19)
+- Strands Agents `python/v1.71.0` source (`telemetry/`,
+  `tools/executors/_executor.py`, `decisions/decision_model.py`,
+  `agent/agent.py`; TS `strands-ts/src/telemetry/`; Rust
+  `strands-rs/strands/src/telemetry/`):
+  https://github.com/strands-agents/harness-sdk/tree/d6fa718a53526f8ee96624f2cd4eaabf3c7b6ec1
+  (source review 2026-12-25; the pinned capture is 1.61.1); cache-attribute
+  change: https://github.com/strands-agents/harness-sdk/pull/3964 (first
+  released in python/v1.54.0)
+- Strands logs and traces docs:
+  https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/
+  and https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/traces/
+  (checked 2026-12-25)
 - GitHub Copilot CLI OpenTelemetry: https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#opentelemetry-monitoring
   (verified 2026-10-19)
 - GitHub Copilot CLI changelog (OTel in 1.0.4, hooks as span events in

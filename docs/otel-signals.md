@@ -120,7 +120,9 @@ Pi itself has no built-in OTel exporter. Its own repository ships a
 vendor-neutral span contract with "no exporter, global current-span state,
 or dependency on a telemetry backend" — nothing reaches an OTLP endpoint
 without a third-party npm extension, and each extension picked its own
-subset of signals to support. Surveyed (all checked 2026-10-19; full detail
+subset of signals to support. Surveyed (rows checked 2026-10-19; on
+2026-12-25 `@amaster.ai/pi-telemetry` 0.1.49 was still traces-only and the
+other extensions had no newer npm release or repository `HEAD`; full detail
 in [docs/harnesses/pi.md](harnesses/pi.md)):
 
 | Extension | Traces | Logs | Metrics |
@@ -132,14 +134,15 @@ in [docs/harnesses/pi.md](harnesses/pi.md)):
 | `maxmalkin/pi-OTEL` | yes | no | yes (counters `gen_ai.client.token.usage`, `gen_ai.client.cost`, `pi.tool.calls`, `pi.session.compactions`, `pi.provider.retries`, `pi.turn.cancellations`; histograms `gen_ai.client.operation.duration`, `pi.tool.duration`) |
 | `devkade/pi-opentelemetry` | yes (`src/trace/provider.ts` builds an `OTLPTraceExporter`) | no | yes, confirmed at source level (`src/metrics/collector.ts`/`provider.ts`: a real `MeterProvider` + `OTLPMetricExporter` defining `pi.session.count`, `pi.turn.count`, `pi.tool_call.count`, `pi.tool_result.count`, `pi.prompt.count`, `pi.token.usage`, `pi.cost.usage`, `pi.session.duration`, `pi.turn.duration`, `pi.tool.duration`) |
 
-`pi-otel` (NikiforovAll) and `senad-d/ObservMe` (below) are the only
+`pi-otel` (NikiforovAll) and `@senad-d/observme` (below) are the only
 surveyed extensions with a genuine OTLP logs signal; source:
 https://nikiforovall.blog/pi-otel/configuration. The connector claims spans
 from a different extension (`@amaster.ai/pi-telemetry`), so neither logs
 signal is part of the connector's Pi support today.
 
 Bonus find outside the six extensions `docs/harnesses.md` catalogues:
-**`senad-d/ObservMe`** emits genuine OTLP logs (a dedicated "Logs" section
+**`@senad-d/observme`** (npm; its GitHub repository no longer resolves,
+checked 2026-12-25) emits genuine OTLP logs (a dedicated "Logs" section
 with `event.name` values like `session.started`, `llm.request.completed`)
 alongside traces and metrics — with `pi-otel`'s opt-in logs and metrics, it
 is one of two surveyed extensions covering all three signals. Not yet
@@ -149,13 +152,14 @@ extending Pi coverage.
 ## Strands Agents SDK
 
 **No OTel logs.** The
-[official Logs docs](https://strandsagents.com/docs/user-guide/observability-evaluation/logs/)
-state plainly that "Strands SDK uses Python's standard `logging` module"
+[official Logs docs](https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/)
+(checked 2026-12-25) state that the Python SDK "uses the standard `logging` module"
 (the TypeScript SDK likewise uses a plain console/Pino-compatible `Logger`
 interface) — no `LoggerProvider`, no OTel Logs API, no OTLP log exporter.
-`StrandsTelemetry` (`strands/telemetry/config.py` in `strands-agents/sdk-python`)
-exposes only `setup_console_exporter()`/`setup_otlp_exporter()` (spans) and
-`setup_meter()` (metrics); there is no `setup_logs_exporter()`. Prompt and
+`StrandsTelemetry` (`strands/telemetry/config.py` in
+`strands-agents/harness-sdk`, checked at `python/v1.71.0`) exposes only
+`setup_console_exporter()`/`setup_otlp_exporter()`/`setup_baggage_processor()`
+(spans) and `setup_meter()` (metrics); there is no `setup_logs_exporter()`. Prompt and
 completion content rides span events (`gen_ai.user.message`,
 `gen_ai.assistant.message`, `gen_ai.tool.message`) or an opt-in span
 attribute mode, never a standalone logs signal. Traces and metrics are
@@ -228,5 +232,5 @@ that reads unread `transcript.jsonl` steps (`USER_INPUT`, `PLANNER_RESPONSE`,
   https://github.com/anomalyco/opencode/releases/tag/v1.4.5 and
   https://github.com/anomalyco/opencode/pull/22526
 - Pi findings above (checked 2026-10-19): [docs/harnesses/pi.md](harnesses/pi.md)
-- Strands logs docs: https://strandsagents.com/docs/user-guide/observability-evaluation/logs/
-- Strands SDK source: https://github.com/strands-agents/sdk-python (`strands/telemetry/config.py`, `tracer.py`)
+- Strands logs docs: https://strandsagents.com/docs/user-guide/sdk/observability-evaluation/logs/
+- Strands SDK source: https://github.com/strands-agents/harness-sdk/tree/python/v1.71.0/strands-py/src/strands/telemetry (`config.py`, `tracer.py`; source review 2026-12-25)
