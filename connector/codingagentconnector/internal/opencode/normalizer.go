@@ -259,12 +259,17 @@ func copyChatResponse(from, to pcommon.Map) {
 			to.PutStr(key, value)
 		}
 	}
-	// The canonical key is a string slice; copy the wire's array shape verbatim.
-	if value, ok := from.Get("gen_ai.response.finish_reasons"); ok && value.Type() == pcommon.ValueTypeSlice && value.Slice().Len() > 0 {
-		value.Slice().CopyTo(to.PutEmptySlice("gen_ai.response.finish_reasons"))
-	}
+	copyFinishReasons(from, to)
 	if maxTokens, ok := intValue(from, "gen_ai.request.max_tokens"); ok {
 		to.PutInt("gen_ai.request.max_tokens", maxTokens)
+	}
+}
+
+// copyFinishReasons copies the wire's array shape verbatim: the canonical key
+// is a string slice.
+func copyFinishReasons(from, to pcommon.Map) {
+	if value, ok := from.Get("gen_ai.response.finish_reasons"); ok && value.Type() == pcommon.ValueTypeSlice && value.Slice().Len() > 0 {
+		value.Slice().CopyTo(to.PutEmptySlice("gen_ai.response.finish_reasons"))
 	}
 }
 

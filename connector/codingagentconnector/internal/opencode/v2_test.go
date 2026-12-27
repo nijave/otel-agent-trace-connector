@@ -62,6 +62,25 @@ func TestOpenCode2SpanShape(t *testing.T) {
 	require.Equal(t, map[string]int{"invoke_agent opencode": 2, "chat z-ai/glm-5.3-flash": 2, "execute_tool shell": 1}, names)
 }
 
+// 2.x sets none of these on any span, so the step span does not allow them.
+func TestOpenCode2StepCopiesNoResponseIdentity(t *testing.T) {
+	traces := ptrace.NewTraces()
+	span := newGroup(traces, "effect", "SessionStep.attempt")
+	traces.ResourceSpans().At(0).Resource().Attributes().PutStr("service.name", "opencode")
+	span.Attributes().PutStr("gen_ai.response.id", "resp-1")
+	span.Attributes().PutStr("gen_ai.response.model", "served-model")
+	span.Attributes().PutInt("gen_ai.request.max_tokens", 100)
+
+	out, err := normalizeViaNormalizer(canonical.RawInput{Traces: traces})
+	require.NoError(t, err)
+	spans := allSpans(out)
+	require.Len(t, spans, 1)
+	for _, key := range []string{"gen_ai.response.id", "gen_ai.response.model", "gen_ai.request.max_tokens"} {
+		_, ok := spans[0].Attributes().Get(key)
+		require.False(t, ok, key)
+	}
+}
+
 // The `effect` scope belongs to any Effect application, so only OpenCode's
 // service.name claims it.
 func TestClaimEffectScopeNeedsOpenCodeService(t *testing.T) {

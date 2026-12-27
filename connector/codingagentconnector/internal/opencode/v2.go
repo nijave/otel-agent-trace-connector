@@ -66,7 +66,7 @@ func normalizeV2Span(wire, span ptrace.Span, version string) {
 		if cost, ok := floatValue(from, "opencode.usage.cost_usd"); ok {
 			attrs.PutDouble("coding_agent.usage.cost", cost)
 		}
-		copyChatResponse(from, attrs)
+		copyFinishReasons(from, attrs)
 		span.SetName("invoke_agent " + agentName)
 	case wireLLMStream:
 		name := "chat"
