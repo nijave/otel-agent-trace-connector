@@ -6,17 +6,16 @@ item before you act on it, and delete it here when it is done. PRs #162 and
 #164 to #166 fixed the Pi content leaks, Claude Code `api_error` span ID
 collisions, and Pi compaction usage and unknown cost.
 
-## Fixes in progress
+## Fixes in review
 
-Each branch is pushed without a PR, waiting for its live e2es, and needs
-`main` merged into it.
+Live e2es ran for each through OpenRouter; see each PR for which stacks.
 
-| Problem | Branch |
+| Problem | PR |
 | --- | --- |
-| `gen_ai.usage.input_tokens` includes cache tokens for some sources and excludes them for others | `fix/input-tokens-include-cache` |
-| `github.copilot.cost` is a billing multiplier but is mapped to `coding_agent.usage.cost`. Spans already exported may hold multipliers as cost | `fix/copilot-cost-not-money` |
-| `opentelemetry.instrumentation.genai.openai` (1.2b0+) is not claimed | `fix/genai-openai-scope` |
-| OpenCode 2.x (scope `effect`) produces no canonical spans. In the branch, 2.x chat spans carry no usage (it is on the `invoke_agent` span), and no live stack runs 2.x | `fix/opencode-2x` |
+| OpenCode 2.x (scope `effect`) produces no canonical spans. 2.x chat spans carry no usage (it is on the `invoke_agent` span), and no live stack runs 2.x | #168 |
+| `gen_ai.usage.input_tokens` includes cache tokens for some sources and excludes them for others. Cache writes, Antigravity and older Strands releases are not proven live | #169 |
+| `github.copilot.cost` is a billing multiplier but is mapped to `coding_agent.usage.cost`. Spans already exported may hold multipliers as cost | #170 |
+| `opentelemetry.instrumentation.genai.openai` (1.2b0+) is not claimed. `openai-v2` loses its live stack | #171 |
 
 ## Code follow-ups
 
@@ -51,17 +50,17 @@ Each branch is pushed without a PR, waiting for its live e2es, and needs
 ## Decisions for a maintainer
 
 - Cursor does not say whether its exported `input_tokens` includes cache
-  tokens. `fix/input-tokens-include-cache` leaves that edge unchanged. The
-  same branch cannot correct Strands' Anthropic provider before 1.58. Cost
-  queries that add cache counters to `input_tokens` will double count once it
-  merges, and stored data keeps the old mixed meaning.
+  tokens, so #169 leaves that edge unchanged. #169 also cannot correct Strands'
+  Anthropic provider before 1.58. Once it merges, cost queries that add cache
+  counters to `input_tokens` double count, and stored data keeps the old mixed
+  meaning.
 - Should failed and cancelled Claude Code `api_request` spans have status
   Error? `request_status` is dropped, so they are Unset.
 - Claim the VS Code Copilot Chat Local harness scope (`copilot-chat`)?
 - Support the Strands TypeScript and Rust SDKs, whose scope is the service name?
 - Support Hermes through NeMo Relay (generic scope `opentelemetry`)?
-- Map the OpenAI `service_tier` keys? (`fix/genai-openai-scope` maps the
-  response tier.)
+- Map the OpenAI `service_tier` keys? (#171 maps the response
+  tier.)
 - Audit Grok Build's `grok_code.*` stream?
 - Rename the remaining "Cursor" references now that the product is Grok Build?
 - Keep a live stack for `opentelemetry-instrumentation-openai-v2` if
