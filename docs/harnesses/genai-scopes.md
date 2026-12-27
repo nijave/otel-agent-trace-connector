@@ -64,23 +64,14 @@ originals.
 Scope `opentelemetry.instrumentation.openai_v2`. Upstream renamed the
 package to `opentelemetry-instrumentation-genai-openai`, developed in
 `open-telemetry/opentelemetry-python-genai` (the copy in
-opentelemetry-python-contrib now receives only security patches).
-
-**The connector does not claim the renamed package from 1.2b0 on.** 1.1b0
-emits through util-genai's default scope
-(`opentelemetry.util.genai.handler`), which the next section covers. 1.2b0,
-1.3b0 and 1.4b0 pass their own package path to `TelemetryHandler`, so their
-spans carry the scope `opentelemetry.instrumentation.genai.openai`. That
-matches none of the five prefixes, so those spans never reach canonical
-output; only the raw pipelines keep them. The other instrumentation packages
-in that repository also pass their own scope name. This needs a code change.
+opentelemetry-python-contrib now receives only security patches); this scope
+covers only the old package (see the renamed package's section below).
 
 `opentelemetry-instrumentation-openai-v2` 2.4b0 is still the latest release
 of the old package. It requires `opentelemetry-util-genai>=0.4b0.dev` with no
 upper bound, but imports `opentelemetry.util.genai.instruments`, which
 util-genai 1.2b0 removed. An unpinned install therefore fails at import; pin
-`opentelemetry-util-genai==1.1b0`, as `e2e/openai-adhoc/requirements.txt`
-does.
+`opentelemetry-util-genai==1.1b0`.
 
 With that pin, the old package emits chat spans on the util-genai scope:
 opentelemetry-util-genai 1.0b0 removed the `OTEL_SEMCONV_STABILITY_OPT_IN`
@@ -142,7 +133,8 @@ review of the release tags on 2026-12-25, not a wire capture):
 | `gen_ai.usage.prompt_tokens` | chat | `gen_ai.usage.input_tokens` | mapped (absent on 1.1b0 and later; dedupe: only when the current key is absent) |
 | `gen_ai.usage.completion_tokens` | chat | `gen_ai.usage.output_tokens` | mapped (absent on 1.1b0 and later; dedupe: only when the current key is absent) |
 | `gen_ai.usage.{text,image,audio}.*_tokens` | chat | — | dropped (≥1.2b0 per-modality breakdown, outside the vocabulary) |
-| `gen_ai.request.service_tier` / `gen_ai.response.service_tier` | chat | — | dropped (1.4b0; this edge does not map them to `coding_agent.request.service_tier`) |
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (≥1.4b0; absent when the response reports no tier; this edge maps the key from any claimed scope) |
+| `gen_ai.request.service_tier` | chat | — | dropped (≥1.4b0; the requested tier, not the one that served) |
 | `gen_ai.tool.description` | execute_tool | — | dropped |
 | `gen_ai.tool.definitions` / `gen_ai.system_instructions` | invoke_agent, chat | — | dropped (content behind the capture opt-in) |
 | `gen_ai.tool.call.arguments` / `gen_ai.tool.call.result` | execute_tool | — | dropped (content) |
@@ -150,6 +142,19 @@ review of the release tags on 2026-12-25, not a wire capture):
 
 From 1.4b0, `invoke_workflow` spans carry the workflow name as
 `gen_ai.agent.name`, which the edge keeps. It does not rename those spans.
+
+#### opentelemetry-instrumentation-genai-openai
+
+Scope `opentelemetry.instrumentation.genai.openai` (1.2b0 and later; 1.1b0 used
+the util-genai scope above), claimed by exact name. The statuses come from
+source and an offline run of 1.4b0 against a mock server (2026-12-25), not a
+live capture. Its spans carry the util-genai keys above plus these:
+
+| Raw key | Span type | Canonical key | Status |
+|---|---|---|---|
+| `gen_ai.request.temperature` / `seed` / `stop_sequences` | chat | — | dropped |
+| `gen_ai.embeddings.dimension.count` | embeddings | — | dropped |
+| `openai.response.system_fingerprint` / `openai.api.type` | chat | — | dropped |
 
 #### strands.telemetry
 
@@ -205,6 +210,8 @@ pre-rename variants remap onto them, and no duplicate survives.
 | `gen_ai.server.request.duration` | chat | — | dropped (only when the model reports latency; absent in the pinned capture) |
 | `gen_ai.event.start_time` / `end_time` | all | same | kept (absent on `execute_structured_output` and `decision` spans) |
 | `gen_ai.response.finish_reasons` | chat | same | kept (since 1.70.0, a one-item array holding the Strands stop reason, e.g. `end_turn`; absent when the chat ends in an exception or cancellation, and in the pinned 1.61.1 capture) |
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (absent when the span carries none, as in the pinned 1.61.1 capture) |
+| `gen_ai.request.service_tier` | chat | — | dropped (the requested tier, not the one that served) |
 | `error.type` | failed spans | — | dropped (since 1.70.0; the exception class name; the span status code survives) |
 | `gen_ai.request.model` | chat, invoke_agent | `gen_ai.request.model` | kept (absent when the model config names no model ID) |
 | `gen_ai.agent.name` | invoke_agent, execute_structured_output | `gen_ai.agent.name` | kept |
@@ -272,6 +279,8 @@ Statuses marked "pinned capture" describe 1.0.100.
 | `gen_ai.request.reasoning.level` | chat | same | kept (since 1.0.64, only when the user sets a reasoning effort; absent in the pinned capture) |
 | `gen_ai.response.finish_reasons` | chat, invoke_agent | same | kept |
 | `gen_ai.response.id` / `model` | chat | same | kept |
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (absent when the span carries none, as in the pinned 1.0.100 capture) |
+| `gen_ai.request.service_tier` | chat | — | dropped (the requested tier, not the one that served) |
 | `gen_ai.response.time_to_first_chunk` | chat | `gen_ai.response.time_to_first_chunk` | kept (seconds, double; streaming requests only) |
 | `copilot_chat.time_to_first_token` | chat | `gen_ai.response.time_to_first_chunk` | mapped (milliseconds → seconds, double, coerced the same way as the Strands legacy key; the canonical key wins when present; absent from every claimed surface by default, because only the Local harness emits it) |
 | `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent | same | kept (`input_tokens` includes cached tokens: Copilot CLI 1.0.100 sent 153 for 3 uncached, 100 cache-read and 50 cache-write tokens from a mock Anthropic provider on 2026-12-25) |
@@ -338,6 +347,7 @@ Headline caveats:
 | `gen_ai.agent.name` | invoke_agent | `gen_ai.agent.name` | kept (`antigravity`; renames root to `invoke_agent antigravity`) |
 | `gen_ai.request.model` / `gen_ai.response.model` | chat | same | kept (absent when the transcript `PLANNER_RESPONSE` step omits `model`) |
 | `gen_ai.response.finish_reasons` | chat | same | kept (only when `PLANNER_RESPONSE.status == "DONE"`: `["tool_calls"]` or `["stop"]`; absent on `ERROR` steps) |
+| `gen_ai.response.service_tier` / `gen_ai.request.service_tier` | chat | `coding_agent.request.service_tier` | not provided (the hook sets neither) |
 | `gen_ai.usage.input_tokens` | chat | same | mapped: the wire count is uncached, so `cache_read.input_tokens` is added (absent when the step omits a valid integer `input_tokens`) |
 | `gen_ai.usage.output_tokens` | chat | same | kept (absent when the step omits a valid integer `output_tokens`) |
 | `gen_ai.usage.cache_read.input_tokens` | chat | same | kept (absent when the step omits a valid integer `cache_read_tokens`) |

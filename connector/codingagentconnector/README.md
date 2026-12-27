@@ -66,13 +66,11 @@ trace vocabulary. It exposes two edges under a single component type,
   `execute_tool <tool>`.
 - **GenAI semconv (traces → traces):** claims resource groups whose
   instrumentation scope starts with `opentelemetry.instrumentation.openai_v2`,
-  `opentelemetry.util.genai`, or `strands.telemetry`; normalizes
+  `opentelemetry.util.genai`, or `strands.telemetry`, or is named exactly
+  `opentelemetry.instrumentation.genai.openai`; normalizes
   `chat`/`invoke_agent`/`execute_tool` spans
   into the canonical vocabulary and strips content-bearing attributes and
   events. Claude Code groups keep priority, so a group is never emitted twice.
-  The scope `opentelemetry.instrumentation.genai.openai`
-  (`opentelemetry-instrumentation-genai-openai` 1.2b0 and later) is not
-  claimed.
 - **OpenHands (traces → traces):** normalizes native OpenTelemetry traces from
   the OpenHands SDK (Laminar instrumentation, scope `lmnr.tracer`) into one
   canonical `invoke_agent openhands` trace per conversation, keyed on the
