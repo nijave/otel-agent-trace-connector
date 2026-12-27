@@ -210,6 +210,8 @@ pre-rename variants remap onto them, and no duplicate survives.
 | `gen_ai.server.request.duration` | chat | — | dropped (only when the model reports latency; absent in the pinned capture) |
 | `gen_ai.event.start_time` / `end_time` | all | same | kept (absent on `execute_structured_output` and `decision` spans) |
 | `gen_ai.response.finish_reasons` | chat | same | kept (since 1.70.0, a one-item array holding the Strands stop reason, e.g. `end_turn`; absent when the chat ends in an exception or cancellation, and in the pinned 1.61.1 capture) |
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (absent when the span carries none, as in the pinned 1.61.1 capture) |
+| `gen_ai.request.service_tier` | chat | — | dropped (the requested tier, not the one that served) |
 | `error.type` | failed spans | — | dropped (since 1.70.0; the exception class name; the span status code survives) |
 | `gen_ai.request.model` | chat, invoke_agent | `gen_ai.request.model` | kept (absent when the model config names no model ID) |
 | `gen_ai.agent.name` | invoke_agent, execute_structured_output | `gen_ai.agent.name` | kept |
@@ -278,6 +280,8 @@ Statuses marked "pinned capture" describe 1.0.100.
 | `gen_ai.request.reasoning.level` | chat | same | kept (since 1.0.64, only when the user sets a reasoning effort; absent in the pinned capture) |
 | `gen_ai.response.finish_reasons` | chat, invoke_agent | same | kept |
 | `gen_ai.response.id` / `model` | chat | same | kept |
+| `gen_ai.response.service_tier` | chat | `coding_agent.request.service_tier` | mapped (absent when the span carries none, as in the pinned 1.0.100 capture) |
+| `gen_ai.request.service_tier` | chat | — | dropped (the requested tier, not the one that served) |
 | `gen_ai.response.time_to_first_chunk` | chat | `gen_ai.response.time_to_first_chunk` | kept (seconds, double; streaming requests only) |
 | `copilot_chat.time_to_first_token` | chat | `gen_ai.response.time_to_first_chunk` | mapped (milliseconds → seconds, double, coerced the same way as the Strands legacy key; the canonical key wins when present; absent from every claimed surface by default, because only the Local harness emits it) |
 | `gen_ai.usage.input_tokens` / `output_tokens` | chat, invoke_agent | same | kept |
@@ -345,6 +349,7 @@ Headline caveats:
 | `gen_ai.agent.name` | invoke_agent | `gen_ai.agent.name` | kept (`antigravity`; renames root to `invoke_agent antigravity`) |
 | `gen_ai.request.model` / `gen_ai.response.model` | chat | same | kept (absent when the transcript `PLANNER_RESPONSE` step omits `model`) |
 | `gen_ai.response.finish_reasons` | chat | same | kept (only when `PLANNER_RESPONSE.status == "DONE"`: `["tool_calls"]` or `["stop"]`; absent on `ERROR` steps) |
+| `gen_ai.response.service_tier` / `gen_ai.request.service_tier` | chat | `coding_agent.request.service_tier` | not provided (the hook sets neither) |
 | `gen_ai.usage.input_tokens` | chat | same | kept (non-cached input tokens; absent when the step omits a valid integer `input_tokens`) |
 | `gen_ai.usage.output_tokens` | chat | same | kept (absent when the step omits a valid integer `output_tokens`) |
 | `gen_ai.usage.cache_read.input_tokens` | chat | same | kept (absent when the step omits a valid integer `cache_read_tokens`) |
