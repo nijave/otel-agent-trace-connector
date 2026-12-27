@@ -24,7 +24,7 @@ func TestPiConformance(t *testing.T) {
 			name: "pi-telemetry-0.1.9",
 			path: "testdata/pi-native-traces-0.1.9.json",
 			signals: []canonical.Signal{
-				{RawKey: "usage.input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "usage.input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"usage.cache_read", "usage.cache_write"}},
 				{RawKey: "usage.output", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "usage.total_tokens", CanonicalKey: "gen_ai.usage.total_tokens", Kind: canonical.Sum},
 				{RawKey: "usage.cache_read", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
@@ -36,7 +36,7 @@ func TestPiConformance(t *testing.T) {
 			name: "pi-telemetry-0.1.28",
 			path: "testdata/pi-native-traces.json",
 			signals: []canonical.Signal{
-				{RawKey: "usage", RawField: "input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "usage", RawField: "input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"cacheRead", "cacheWrite"}},
 				{RawKey: "usage", RawField: "output", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "usage", RawField: "totalTokens", CanonicalKey: "gen_ai.usage.total_tokens", Kind: canonical.Sum},
 				{RawKey: "usage", RawField: "cacheRead", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},

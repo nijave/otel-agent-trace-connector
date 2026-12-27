@@ -123,13 +123,13 @@ source and are not captured.
 | `provider` | `gen_ai.provider.name` | mapped (verbatim, when non-empty — 0.1.9 wire only; deliberate divergence, the value is operator-authored and often a gateway/harness label, unlike the recognized-provider values other edges emit) |
 | `model` of the exact shape `<prefix>/<requestedModel>` | `gen_ai.provider.name` | mapped (the prefix, for example `opencode-go`; absent when `provider` is present, when `model` carries no `/`, when `requestedModel` is absent, or when the remainder differs from `requestedModel` — the edge never guesses a provider) |
 | `thinkingLevel` | `gen_ai.request.reasoning.level` | mapped (verbatim, when non-empty — 0.1.28 wire only) |
-| `usage` → `input` | `gen_ai.usage.input_tokens` | mapped (serialized object, 0.1.28) |
+| `usage` → `input` | `gen_ai.usage.input_tokens` | mapped, plus `cacheRead` and `cacheWrite` (pi-ai's `input` is the uncached count; serialized object, 0.1.28) |
 | `usage` → `output` | `gen_ai.usage.output_tokens` | mapped (serialized object, 0.1.28) |
 | `usage` → `totalTokens` | `gen_ai.usage.total_tokens` | mapped (serialized object, 0.1.28) |
 | `usage` → `cacheRead` | `gen_ai.usage.cache_read.input_tokens` | mapped (serialized object, 0.1.28; the extension reports no-cache as `0`, not by omission) |
 | `usage` → `cacheWrite` | `gen_ai.usage.cache_write.input_tokens` | mapped (serialized object, 0.1.28; same zero-not-absent behavior) |
 | `usage` → `reasoning` | `gen_ai.usage.reasoning.output_tokens` | mapped (serialized object, 0.1.28 only; no flat counterpart exists) |
-| `usage.input`, `usage.output`, `usage.total_tokens`, `usage.cache_read`, `usage.cache_write` | the same five canonical usage keys | mapped (flat attributes, 0.1.9; each field falls back to its flat key when the `usage` object omits it, and an unparsable object leaves the flat keys in charge) |
+| `usage.input`, `usage.output`, `usage.total_tokens`, `usage.cache_read`, `usage.cache_write` | the same five canonical usage keys | mapped (`input_tokens` is `usage.input` plus the two cache counts; flat attributes, 0.1.9; each field falls back to its flat key when the `usage` object omits it, and an unparsable object leaves the flat keys in charge) |
 | `stopReason` | `gen_ai.response.finish_reasons` | mapped (single-element slice, when non-empty) |
 | `responseId` | `gen_ai.response.id` | mapped (when non-empty) |
 | `langfuse.observation.completion_start_time` | `gen_ai.response.time_to_first_chunk` | mapped (0.1.28; ISO-8601 timestamp of the first streamed token minus the span start, in seconds as a double; absent when the extension observed no first token, when the value does not parse as RFC 3339, or when it precedes the span start) |
