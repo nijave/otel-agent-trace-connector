@@ -128,9 +128,12 @@ is `input_tokens` minus both, so a cost query must subtract before it prices the
 three at their own rates, and must not add them to `input_tokens`. Where a wire
 reports an uncached count (Claude Code's traces and logs, Pi, the Antigravity
 hook, and older Strands releases with Bedrock), the edge adds the cache
-counters. Other edges copy a count that already includes them. Cursor is the
-exception: its export does not say which count it sends, so the edge copies it
-[unverified](harnesses/cursor.md).
+counters. Other edges copy a count that already includes them. There are two
+exceptions, where `input_tokens` can be smaller than the cache counters. Cursor's
+export does not say which count it sends, so the edge copies it
+[unverified](harnesses/cursor.md). The Strands Anthropic provider before 1.58
+sends an uncached count with a `total_tokens` that also leaves the cache out, so
+the edge [cannot detect it](harnesses/genai-scopes.md#strandstelemetry).
 
 `gen_ai.usage.cache_write.input_tokens` follows the current GenAI registry
 name. The pre-rename `gen_ai.usage.cache_creation.input_tokens` spelling still

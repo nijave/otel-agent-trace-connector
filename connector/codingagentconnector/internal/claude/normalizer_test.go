@@ -349,11 +349,8 @@ func TestClaudeNativeCanonicalKeysCannotConflict(t *testing.T) {
 	require.Equal(t, "native-conversation", attrString(t, findSpan(t, all, "chat claude-test"), "gen_ai.conversation.id"))
 }
 
-// TestRemapUsageConvertsTTFTToSeconds pins the canonical TTFT unit: the wire
-// carries integer milliseconds and canonical output stores fractional seconds.
-// The numbers are the attributes Claude Code 2.1.358 put on an llm_request span
-// against a mock Messages API: its native gen_ai.usage.input_tokens already
-// includes the cache counters, its own input_tokens does not.
+// TestRemapUsageInputIncludesCacheOnce pins input_tokens as the whole prompt,
+// whether or not the wire's own gen_ai count already includes the cache.
 func TestRemapUsageInputIncludesCacheOnce(t *testing.T) {
 	for name, native := range map[string]bool{"2.1.331 and later": true, "older": false} {
 		t.Run(name, func(t *testing.T) {
@@ -379,6 +376,11 @@ func TestRemapUsageInputIncludesCacheOnce(t *testing.T) {
 	require.Equal(t, int64(153), got.Int(), "a native value alone is already inclusive")
 }
 
+// TestRemapUsageConvertsTTFTToSeconds pins the canonical TTFT unit: the wire
+// carries integer milliseconds and canonical output stores fractional seconds.
+// The numbers are the attributes Claude Code 2.1.358 put on an llm_request span
+// against a mock Messages API: its native gen_ai.usage.input_tokens already
+// includes the cache counters, its own input_tokens does not.
 func TestRemapUsageConvertsTTFTToSeconds(t *testing.T) {
 	attrs := pcommon.NewMap()
 	attrs.PutInt("ttft_ms", 250)

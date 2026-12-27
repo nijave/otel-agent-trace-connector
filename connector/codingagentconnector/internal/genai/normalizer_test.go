@@ -563,6 +563,19 @@ func TestGenAINormalizerCoercesNonIntCacheCounters(t *testing.T) {
 	}
 }
 
+func TestGenAINormalizerAddsNonIntCacheToInput(t *testing.T) {
+	input := ptrace.NewTraces()
+	span := newGroup(input, "antigravity.otel", "chat gemini")
+	span.Attributes().PutStr("gen_ai.operation.name", "chat")
+	span.Attributes().PutStr("gen_ai.usage.input_tokens", "3")
+	span.Attributes().PutDouble("gen_ai.usage.cache_read.input_tokens", 100)
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	out := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0)
+	require.Equal(t, int64(103), attrInt(t, out, "gen_ai.usage.input_tokens"))
+}
+
 func TestGenAINormalizerKeepsDottedUsageOverUnderscoreVariant(t *testing.T) {
 	input := ptrace.NewTraces()
 	span := newGroup(input, "strands.telemetry.tracer", "chat glm-4.7")
