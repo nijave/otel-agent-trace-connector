@@ -21,7 +21,7 @@ func TestClaudeConformance(t *testing.T) {
 		LoadRaw:   loadNativeFixtureTraces,
 		Normalize: normalizeViaNormalizer,
 		Signals: []canonical.Signal{
-			{RawKey: "input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+			{RawKey: "input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"cache_read_tokens", "cache_creation_tokens"}},
 			{RawKey: "output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 			{RawKey: "cache_read_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
 			{RawKey: "cache_creation_tokens", CanonicalKey: "gen_ai.usage.cache_write.input_tokens", Kind: canonical.Sum},

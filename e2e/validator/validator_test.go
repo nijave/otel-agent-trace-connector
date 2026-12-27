@@ -114,6 +114,14 @@ func TestValidateTracesAcceptsRunWithAnIncompleteTurn(t *testing.T) {
 	require.ErrorContains(t, validateTraces(traces, "run-1"), "conversation")
 }
 
+func TestValidateCanonicalRejectsCacheExclusiveInputTokens(t *testing.T) {
+	traces := validClaudeTraces("run-claude", true)
+	attrs := traces.ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(1).Attributes()
+	attrs.PutInt("gen_ai.usage.input_tokens", 3)
+	attrs.PutInt("gen_ai.usage.cache_read.input_tokens", 100)
+	require.ErrorContains(t, validateCanonicalTraces(traces, "run-claude", "claude_code"), "below its cache counters")
+}
+
 func TestValidateClaudeRawAndCanonicalTraces(t *testing.T) {
 	raw := validClaudeTraces("run-claude", false)
 	canonical := validClaudeTraces("run-claude", true)

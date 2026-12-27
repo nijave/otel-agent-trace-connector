@@ -189,9 +189,16 @@ raw key that would map there).
 
 ##### api_request → chat
 
+The wire reference does not say whether `input_tokens` includes cached tokens,
+and no live capture exists, so the edge copies it unchanged. Cursor's hooks and
+SDK include the cache; its Admin API usage events leave it out. Until a capture
+from an Enterprise destination settles it, do not assume Cursor's
+`gen_ai.usage.input_tokens` follows the
+[canonical meaning](../canonical-attributes.md) that the other edges follow.
+
 | Raw key | Canonical key | Status |
 |---|---|---|
-| `cursor.api.request.input_tokens` | `gen_ai.usage.input_tokens` | mapped |
+| `cursor.api.request.input_tokens` | `gen_ai.usage.input_tokens` | mapped (copied unchanged; cache inclusion unverified, see above) |
 | `cursor.api.request.output_tokens` | `gen_ai.usage.output_tokens` | mapped |
 | `cursor.api.request.cache_read_tokens` | `gen_ai.usage.cache_read.input_tokens` | mapped |
 | `cursor.api.request.cache_creation_tokens` | `gen_ai.usage.cache_write.input_tokens` | mapped |

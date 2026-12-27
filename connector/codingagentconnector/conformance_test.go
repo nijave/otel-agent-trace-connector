@@ -259,7 +259,7 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 			},
 			Normalize: conformanceConsumeTraces(claude.New),
 			Signals: []canonical.Signal{
-				{RawKey: "input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"cache_read_tokens", "cache_creation_tokens"}},
 				{RawKey: "output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "cache_read_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
 				{RawKey: "cache_creation_tokens", CanonicalKey: "gen_ai.usage.cache_write.input_tokens", Kind: canonical.Sum},
@@ -277,7 +277,7 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 			},
 			Normalize: claudelogsNormalize,
 			Signals: []canonical.Signal{
-				{RawKey: "input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"cache_read_tokens", "cache_creation_tokens"}},
 				{RawKey: "output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "cache_read_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
 				{RawKey: "cache_creation_tokens", CanonicalKey: "gen_ai.usage.cache_write.input_tokens", Kind: canonical.Sum},
@@ -387,7 +387,7 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 			},
 			Normalize: conformanceConsumeTraces(genai.New),
 			Signals: []canonical.Signal{
-				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"gen_ai.usage.cache_read.input_tokens"}},
 				{RawKey: "gen_ai.usage.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "gen_ai.usage.cache_read.input_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
 			},
@@ -413,6 +413,19 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 				{RawKey: "gen_ai.response.finish_reasons", CanonicalKey: "gen_ai.response.finish_reasons", Kind: canonical.Presence},
 				{RawKey: "gen_ai.request.max_tokens", CanonicalKey: "gen_ai.request.max_tokens", Kind: canonical.Presence},
 				{RawKey: "ai.toolCall.id", CanonicalKey: "gen_ai.tool.call.id", Kind: canonical.Presence},
+			},
+		}},
+		{wired: "opencode", edge: canonical.Edge{
+			Name: "opencode",
+			LoadRaw: func() (canonical.RawInput, error) {
+				return conformanceLoadJSONTraces("internal/opencode/testdata/opencode-2x-native-traces.json")
+			},
+			Normalize: conformanceConsumeTraces(opencode.New),
+			Signals: []canonical.Signal{
+				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.cache_read.input_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.tool.call.id", CanonicalKey: "gen_ai.tool.call.id", Kind: canonical.Presence},
 			},
 		}},
 		{wired: "openhands", edge: canonical.Edge{
@@ -463,7 +476,7 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 			// older flat wire.
 			Signals: []canonical.Signal{
 				{RawKey: "sessionId", CanonicalKey: "gen_ai.conversation.id", Kind: canonical.Presence},
-				{RawKey: "usage", RawField: "input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "usage", RawField: "input", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"cacheRead", "cacheWrite"}},
 				{RawKey: "usage", RawField: "output", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "usage", RawField: "totalTokens", CanonicalKey: "gen_ai.usage.total_tokens", Kind: canonical.Sum},
 				{RawKey: "usage", RawField: "cacheRead", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
@@ -510,8 +523,8 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 }
 
 // TestFixtureCoverageAcceptsMultiEdgeFixtures pins the coverage assertion to
-// identity rather than counts. The real registry holds eleven fixture edges
-// over nine named pipelines (the GenAI pipeline serves three fixtures, and
+// identity rather than counts. The real registry holds twelve fixture edges
+// over nine named pipelines (the GenAI pipeline serves three fixtures, OpenCode two, and
 // codextraces is wireable but not built by the default config), so any
 // comparison between a wired-edge count and an entry or fixture count holds
 // only by coincidence and breaks under harmless reshuffles; matching pipeline
