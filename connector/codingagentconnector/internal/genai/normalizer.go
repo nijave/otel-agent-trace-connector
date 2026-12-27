@@ -202,8 +202,10 @@ func normalizeSpan(span ptrace.Span, scopeName, serviceName, serviceVersion stri
 	mapLegacyTokens(attrs, "gen_ai.usage.completion_tokens", "gen_ai.usage.output_tokens")
 	remapUsageKeys(attrs)
 	restrictUsageKeys(attrs)
+	if hasCacheExclusiveInput(scopeName, attrs) {
+		canonical.AddCacheToInput(attrs)
+	}
 	mapTTFT(attrs)
-	mapCopilotCost(attrs, operation)
 	mapServiceTier(attrs)
 	attrs.PutStr("coding_agent.source", "native")
 	attrs.PutStr("coding_agent.source.scope", scopeName)
@@ -213,6 +215,26 @@ func normalizeSpan(span ptrace.Span, scopeName, serviceName, serviceVersion stri
 	if serviceVersion != "" {
 		attrs.PutStr("coding_agent.client.version", serviceVersion)
 	}
+}
+
+// hasCacheExclusiveInput reports whether input_tokens on this span leaves out
+// the cache counters. The antigravity hook copies agy's uncached count. Strands
+// releases before its _total_prompt_tokens helper pass Bedrock's uncached count
+// through, and a total_tokens that counts the cache on top of input and output
+// identifies them. Every other emitter sends the whole prompt.
+func hasCacheExclusiveInput(scopeName string, attrs pcommon.Map) bool {
+	if strings.HasPrefix(scopeName, "antigravity.otel") {
+		return true
+	}
+	if !strings.HasPrefix(scopeName, "strands.telemetry") {
+		return false
+	}
+	input, hasInput := intAttr(attrs, "gen_ai.usage.input_tokens")
+	output, hasOutput := intAttr(attrs, "gen_ai.usage.output_tokens")
+	total, hasTotal := intAttr(attrs, "gen_ai.usage.total_tokens")
+	read, _ := intAttr(attrs, "gen_ai.usage.cache_read.input_tokens")
+	write, _ := intAttr(attrs, "gen_ai.usage.cache_write.input_tokens")
+	return hasInput && hasOutput && hasTotal && read+write > 0 && total == input+output+read+write
 }
 
 // mapLegacyTokens copies a legacy usage attribute onto the current key when
@@ -297,18 +319,6 @@ func mapTTFT(attrs pcommon.Map) {
 			continue
 		}
 		attrs.PutDouble(canonicalKey, float64(milliseconds)/1000)
-	}
-}
-
-// mapCopilotCost copies GitHub Copilot's per-request cost estimate onto
-// coding_agent.usage.cost on chat spans. The invoke_agent copy is a session
-// rollup and drops with the rest of the vendor namespace.
-func mapCopilotCost(attrs pcommon.Map, operation string) {
-	if operation != "chat" {
-		return
-	}
-	if cost, ok := attrs.Get("github.copilot.cost"); ok && cost.Type() == pcommon.ValueTypeDouble {
-		attrs.PutDouble("coding_agent.usage.cost", cost.Double())
 	}
 }
 

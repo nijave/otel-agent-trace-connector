@@ -507,6 +507,38 @@ func TestGenAINormalizerRemapsStrandsUnderscoreUsageKeys(t *testing.T) {
 	}
 }
 
+// Strands releases before its _total_prompt_tokens helper send Bedrock's
+// cache-exclusive inputTokens; totalTokens counting the cache on top is what
+// identifies them. Later releases send the whole prompt, so input+output
+// already equals the total.
+func TestGenAINormalizerStrandsInputIncludesCache(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		input, total, want int64
+		scope              string
+	}{
+		{"cache-exclusive input", 10, 165, 160, "strands.telemetry.tracer"},
+		{"already inclusive", 160, 165, 160, "strands.telemetry.tracer"},
+		{"other emitters are left alone", 10, 165, 10, "opentelemetry.instrumentation.openai_v2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := ptrace.NewTraces()
+			span := newGroup(input, tc.scope, "chat glm-4.7")
+			span.Attributes().PutStr("gen_ai.operation.name", "chat")
+			span.Attributes().PutInt("gen_ai.usage.input_tokens", tc.input)
+			span.Attributes().PutInt("gen_ai.usage.output_tokens", 5)
+			span.Attributes().PutInt("gen_ai.usage.total_tokens", tc.total)
+			span.Attributes().PutInt("gen_ai.usage.cache_read_input_tokens", 100)
+			span.Attributes().PutInt("gen_ai.usage.cache_write_input_tokens", 50)
+
+			sink := &traceSink{}
+			require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+			out := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0)
+			require.Equal(t, tc.want, attrInt(t, out, "gen_ai.usage.input_tokens"))
+		})
+	}
+}
+
 // TestGenAINormalizerCoercesNonIntCacheCounters pins that underscore cache
 // keys carrying doubles or numeric strings land on their dotted canonical
 // counterparts instead of being deleted unmapped.
@@ -529,6 +561,19 @@ func TestGenAINormalizerCoercesNonIntCacheCounters(t *testing.T) {
 		_, exists := out.Attributes().Get(key)
 		require.False(t, exists, "underscore usage key %q survived", key)
 	}
+}
+
+func TestGenAINormalizerAddsNonIntCacheToInput(t *testing.T) {
+	input := ptrace.NewTraces()
+	span := newGroup(input, "antigravity.otel", "chat gemini")
+	span.Attributes().PutStr("gen_ai.operation.name", "chat")
+	span.Attributes().PutStr("gen_ai.usage.input_tokens", "3")
+	span.Attributes().PutDouble("gen_ai.usage.cache_read.input_tokens", 100)
+
+	sink := &traceSink{}
+	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
+	out := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0)
+	require.Equal(t, int64(103), attrInt(t, out, "gen_ai.usage.input_tokens"))
 }
 
 func TestGenAINormalizerKeepsDottedUsageOverUnderscoreVariant(t *testing.T) {
@@ -1100,43 +1145,22 @@ func TestConsumeTracesFiltersResourceAttributes(t *testing.T) {
 	require.False(t, hasVendor, "vendor resource keys must not reach canonical output")
 }
 
-// TestGenAINormalizerMapsCopilotCostOnChat pins coding_agent.usage.cost for
-// Copilot: the vendor cost maps on chat spans (zero included), never on
-// invoke_agent, and the raw key never survives.
-func TestGenAINormalizerMapsCopilotCostOnChat(t *testing.T) {
+// TestGenAINormalizerDropsCopilotCost pins that github.copilot.cost, a
+// per-request billing multiplier and not money, never fills the USD key
+// coding_agent.usage.cost. The input is synthetic.
+func TestGenAINormalizerDropsCopilotCost(t *testing.T) {
 	input := ptrace.NewTraces()
 	chat := newGroup(input, "github.copilot", "chat")
 	chat.Attributes().PutStr("gen_ai.operation.name", "chat")
-	chat.Attributes().PutDouble("github.copilot.cost", 0)
-	root := newGroup(input, "github.copilot", "invoke_agent")
-	root.Attributes().PutStr("gen_ai.operation.name", "invoke_agent")
-	root.Attributes().PutDouble("github.copilot.cost", 0.15)
-	bare := newGroup(input, "github.copilot", "chat")
-	bare.Attributes().PutStr("gen_ai.operation.name", "chat")
+	chat.Attributes().PutDouble("github.copilot.cost", 1)
 
 	sink := &traceSink{}
 	require.NoError(t, New(sink, true).ConsumeTraces(context.Background(), input))
-	// The edge keeps resource-group order, so output spans line up with the
-	// three newGroup calls above.
-	var out []ptrace.Span
-	for _, traces := range sink.all() {
-		for i := 0; i < traces.ResourceSpans().Len(); i++ {
-			out = append(out, traces.ResourceSpans().At(i).ScopeSpans().At(0).Spans().At(0))
-		}
+	out := sink.all()[0].ResourceSpans().At(0).ScopeSpans().At(0).Spans().At(0)
+	for _, key := range []string{"coding_agent.usage.cost", "github.copilot.cost"} {
+		_, ok := out.Attributes().Get(key)
+		require.False(t, ok, "%q must not reach canonical output", key)
 	}
-	require.Len(t, out, 3)
-	chatSpan, rootSpan, bareSpan := out[0], out[1], out[2]
-	require.Equal(t, "invoke_agent", rootSpan.Name())
-	cost, ok := chatSpan.Attributes().Get("coding_agent.usage.cost")
-	require.True(t, ok, "a zero cost is still a cost")
-	require.Equal(t, pcommon.ValueTypeDouble, cost.Type())
-	require.Equal(t, 0.0, cost.Double())
-	_, ok = chatSpan.Attributes().Get("github.copilot.cost")
-	require.False(t, ok)
-	_, ok = rootSpan.Attributes().Get("coding_agent.usage.cost")
-	require.False(t, ok, "cost is a chat-span key; the root's vendor copy drops")
-	_, ok = bareSpan.Attributes().Get("coding_agent.usage.cost")
-	require.False(t, ok, "no wire cost, no key")
 }
 
 func TestGenAINormalizerClaimsAntigravityScope(t *testing.T) {
@@ -1209,7 +1233,7 @@ func TestGenAINormalizerClaimsAntigravityScope(t *testing.T) {
 	require.False(t, hasSecret, "content attribute must be stripped")
 
 	chatOut := spans.At(1)
-	require.Equal(t, int64(12026), attrInt(t, chatOut, "gen_ai.usage.input_tokens"))
+	require.Equal(t, int64(25585), attrInt(t, chatOut, "gen_ai.usage.input_tokens"))
 	require.Equal(t, int64(693), attrInt(t, chatOut, "gen_ai.usage.output_tokens"))
 	require.Equal(t, int64(13559), attrInt(t, chatOut, "gen_ai.usage.cache_read.input_tokens"))
 

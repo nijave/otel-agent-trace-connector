@@ -36,7 +36,7 @@ Code, OpenCode, and Pi findings below now reflect those audits (checked
 | **Codex** | native, opt-in (`otel.trace_exporter`, 0.163.0) | native (`codex.*` events) | native (counters + histograms) | logs (synthesizes traces) and traces (native edge) |
 | **Cursor** | none native (hook tooling only) | native (Enterprise plan) | native (Enterprise plan, 3 sums, delta by default) | logs (synthesizes traces) |
 | **GitHub Copilot** (runtime + VS Code Local harness) | native | VS Code Local harness only; runtime: none | native (both) | traces (GenAI edge; runtime only) |
-| **OpenCode** | native since v1.4.5 (2026-04-15); 2.x emits different spans (`effect` scope), not claimed | native (Effect logs) | none native (plugins only) | traces (1.x only) |
+| **OpenCode** | native since v1.4.5 (2026-04-15); 2.x emits Effect spans (`effect` scope), claimed by `service.name` | native (Effect logs) | none native (plugins only) | traces |
 | **Pi** | via extension only (no built-in exporter) | via extension only — one of six surveyed | via extension only | traces (`@amaster.ai/pi-telemetry` only) |
 | **OpenHands** | native (via Laminar SDK) | none | none exported (in-process only) | traces |
 | **Cline** | none ("distributed tracing not yet implemented") | native | native, reduced set (see below) | not supported |

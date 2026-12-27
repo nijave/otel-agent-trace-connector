@@ -63,7 +63,6 @@ func TestGenAIConformance(t *testing.T) {
 				// dormant until a capture carries the key.
 				{RawKey: "gen_ai.usage.cache_creation.input_tokens", CanonicalKey: "gen_ai.usage.cache_write.input_tokens", Kind: canonical.Sum},
 				{RawKey: "gen_ai.usage.cache_write.input_tokens", CanonicalKey: "gen_ai.usage.cache_write.input_tokens", Kind: canonical.Sum},
-				{RawKey: "github.copilot.cost", CanonicalKey: "coding_agent.usage.cost", Kind: canonical.Presence},
 			},
 		})
 	})
@@ -74,7 +73,7 @@ func TestGenAIConformance(t *testing.T) {
 			LoadRaw:   loadRawFixture("antigravity-raw.otlp.json"),
 			Normalize: normalizeViaNormalizer,
 			Signals: []canonical.Signal{
-				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum, Plus: []string{"gen_ai.usage.cache_read.input_tokens"}},
 				{RawKey: "gen_ai.usage.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
 				{RawKey: "gen_ai.usage.cache_read.input_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
 			},

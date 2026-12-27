@@ -301,6 +301,12 @@ func remapUsage(attrs pcommon.Map) {
 			attrs.PutInt(pair[1], n)
 		}
 	}
+	// input_tokens is Anthropic's uncached count. Claude Code 2.1.331+ also
+	// sends a native gen_ai.usage.input_tokens with the cache already in it,
+	// which the loop above overwrote, so the sum applies on every version.
+	if _, ok := attrInt(attrs, "input_tokens"); ok {
+		canonical.AddCacheToInput(attrs)
+	}
 	if n, ok := attrInt(attrs, "ttft_ms"); ok {
 		// Wire units are integer milliseconds; canonical stores seconds.
 		attrs.PutDouble(ttftCanonicalKey, float64(n)/1000)
