@@ -416,6 +416,19 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 				{RawKey: "ai.toolCall.id", CanonicalKey: "gen_ai.tool.call.id", Kind: canonical.Presence},
 			},
 		}},
+		{wired: "opencode", edge: canonical.Edge{
+			Name: "opencode",
+			LoadRaw: func() (canonical.RawInput, error) {
+				return conformanceLoadJSONTraces("internal/opencode/testdata/opencode-2x-native-traces.json")
+			},
+			Normalize: conformanceConsumeTraces(opencode.New),
+			Signals: []canonical.Signal{
+				{RawKey: "gen_ai.usage.input_tokens", CanonicalKey: "gen_ai.usage.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.output_tokens", CanonicalKey: "gen_ai.usage.output_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.usage.cache_read.input_tokens", CanonicalKey: "gen_ai.usage.cache_read.input_tokens", Kind: canonical.Sum},
+				{RawKey: "gen_ai.tool.call.id", CanonicalKey: "gen_ai.tool.call.id", Kind: canonical.Presence},
+			},
+		}},
 		{wired: "openhands", edge: canonical.Edge{
 			Name: "openhands",
 			LoadRaw: func() (canonical.RawInput, error) {
@@ -511,8 +524,8 @@ func TestCrossHarnessConformanceRegistry(t *testing.T) {
 }
 
 // TestFixtureCoverageAcceptsMultiEdgeFixtures pins the coverage assertion to
-// identity rather than counts. The real registry holds eleven fixture edges
-// over nine named pipelines (the GenAI pipeline serves three fixtures, and
+// identity rather than counts. The real registry holds twelve fixture edges
+// over nine named pipelines (the GenAI pipeline serves three fixtures, OpenCode two, and
 // codextraces is wireable but not built by the default config), so any
 // comparison between a wired-edge count and an entry or fixture count holds
 // only by coincidence and breaks under harmless reshuffles; matching pipeline
